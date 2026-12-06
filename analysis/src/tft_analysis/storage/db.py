@@ -31,6 +31,17 @@ class Warehouse:
         self.con = duckdb.connect(str(path))
         schema = resources.files(__package__).joinpath("schema.sql").read_text(encoding="utf-8")
         self.con.execute(schema)
+        self.load_patch_calendar()
+
+    def load_patch_calendar(self, path: Path | None = None) -> None:
+        """从 CSV 重新加载版本日历。新版本上线时在 CSV 里加一行即可，旧对局会自动重新归类。"""
+        path = path or Path(str(resources.files(__package__).joinpath("patch_calendar.csv")))
+        self.con.execute("DELETE FROM patch_calendar")
+        self.con.execute(
+            "INSERT INTO patch_calendar SELECT patch, start_utc FROM read_csv(?, header = true, "
+            "columns = {'patch': 'VARCHAR', 'start_utc': 'TIMESTAMP'})",
+            [str(path)],
+        )
 
     def close(self) -> None:
         self.con.close()
@@ -163,7 +174,7 @@ class Warehouse:
         )
         out["matches_by_patch"] = dict(
             self.con.execute(
-                "SELECT patch, count(*) FROM matches GROUP BY patch ORDER BY patch DESC LIMIT 5"
+                "SELECT patch, count(*) FROM matches_with_patch GROUP BY patch ORDER BY patch DESC LIMIT 5"
             ).fetchall()
         )
         return out

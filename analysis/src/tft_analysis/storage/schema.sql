@@ -76,6 +76,21 @@ CREATE TABLE IF NOT EXISTS traits (
     PRIMARY KEY (match_id, puuid, name)
 );
 
+-- 版本日历：Riot 现在把 game_version 屏蔽成 "Version ?.?.?.?"，只能按对局时间推断版本。
+-- 每个版本一行（版本号、上线时间），由 patch_calendar.csv 加载。
+CREATE TABLE IF NOT EXISTS patch_calendar (
+    patch       VARCHAR PRIMARY KEY,
+    start_utc   TIMESTAMP NOT NULL
+);
+
+-- 带版本的对局视图：ASOF JOIN 给每局找「开始时间不晚于它」的最近一个版本。
+-- game_version 能解析出版本号时优先用它；日历也查不到时退化为赛季编号，如 set19。
+CREATE OR REPLACE VIEW matches_with_patch AS
+SELECT m.* EXCLUDE (patch, raw),
+       coalesce(m.patch, c.patch, 'set' || m.tft_set_number::VARCHAR) AS patch
+FROM matches m
+ASOF LEFT JOIN patch_calendar c ON m.game_datetime >= c.start_utc;
+
 -- 带段位的参与者视图：分析时按「大厅平均段位」过滤或加权。
 -- 玩家段位用采集时的快照，不在库里的玩家（低于采集门槛）记为 NULL。
 CREATE OR REPLACE VIEW participants_with_tier AS

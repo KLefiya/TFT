@@ -16,7 +16,11 @@ _VERSION_RE = re.compile(r"Version (\d+\.\d+)")
 
 
 def parse_patch(game_version: str | None) -> str | None:
-    """'Version 16.23.712.1 (Nov 20 2026/...) [PUBLIC] <Releases/16.23>' -> '16.23'"""
+    """'Version 16.23.712.1 (Nov 20 2026/...) [PUBLIC] <Releases/16.23>' -> '16.23'
+
+    Riot 现在常返回被屏蔽的 'TFT Unreal Version ?.?.?.?'，这时返回 None，
+    由数据库视图 matches_with_patch 按对局时间查版本日历推断。
+    """
     if not game_version:
         return None
     m = _RELEASE_RE.search(game_version) or _VERSION_RE.search(game_version)

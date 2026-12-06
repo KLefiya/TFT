@@ -144,6 +144,12 @@ cd analysis && uv run pytest
 
 ## 已知限制
 
+真实数据实测（2026-12-06，euw1，第 19 赛季）发现的情况：
+
+- **对局接口已不返回海克斯**：`participants.augments` 会是空的。海克斯排序的数据来源需要另行设计。
+- **版本号被屏蔽**：`game_version` 返回 `"TFT Unreal Version ?.?.?.?"`。版本改为按对局时间查 `storage/patch_calendar.csv` 推断（视图 `matches_with_patch`）；新版本上线时在 CSV 里加一行「版本号, 上线时间」即可。日历为空时按赛季归类（如 `set19`）。
+- **CommunityDragon 更新滞后**：新赛季刚上线时可能还没有对应的静态数据，第 19 赛季弈子 ID 形如 `DA_Galio19`。
+
 - 示例对局和事件文件是**合成数据**，弈子和海克斯 ID 是占位符。
 - CommunityDragon 静态数据的解析是按其公开格式写的，只用小样本测过，第一次联网下载时需要核对。
 - Overwolf 事件的真实 JSON 结构需要在 Windows 真机上核对后再实现翻译层。
