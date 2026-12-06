@@ -1,0 +1,200 @@
+"""命令行入口：`uv run tft --help` 查看全部命令。
+
+常用流程：
+    uv run tft collect            # 一键：拉玩家 -> 拉对局 ID -> 拉对局详情
+    uv run tft summary            # 看库里有多少数据
+    uv run tft serve              # 启动本地分析服务
+    uv run tft send-replay ../fixtures/sample_game.jsonl   # 模拟 Overwolf 客户端
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+from pathlib import Path
+
+import typer
+
+from .config import Settings
+from .pipeline import collector
+from .riot.client import RiotClient
+from .storage.db import Warehouse
+
+app = typer.Typer(help="TFT 决策助手：数据采集与本地分析服务", no_args_is_help=True)
+
+
+@app.callback()
+def _setup(verbose: bool = typer.Option(False, "--verbose", "-v")) -> None:
+    logging.basicConfig(
+        level=logging.DEBUG if verbose else logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    )
+
+
+def _client(s: Settings) -> RiotClient:
+    return RiotClient(s.require_api_key(), s.platform, rate_limits=s.rate_limits)
+
+
+@app.command()
+def players() -> None:
+    """第 1 步：拉高分段玩家列表。"""
+    s = Settings()
+
+    async def run() -> None:
+        wh = Warehouse(s.db_path)
+        async with _client(s) as c:
+            r = await collector.refresh_players(
+                c, wh, min_tier=s.min_tier, diamond_fallback_min_players=s.diamond_fallback_min_players
+            )
+        typer.echo(
+            f"大师+ {r.apex_players} 人，钻石 {r.diamond_players} 人，启用钻石兜底：{r.used_diamond_fallback}"
+        )
+
+    asyncio.run(run())
+
+
+@app.command()
+def discover(
+    max_players: int | None = typer.Option(None, help="最多处理多少名玩家（调试用）"),
+    lookback_days: int = typer.Option(14, help="首次采集回看多少天"),
+    include_diamond: bool = typer.Option(False, help="强制包含钻石玩家（不加时，大师+ 人数不足会自动包含）"),
+) -> None:
+    """第 2 步：拉玩家最近的对局 ID 进队列。"""
+    s = Settings()
+
+    async def run() -> None:
+        wh = Warehouse(s.db_path)
+        if include_diamond:
+            tiers = collector.tiers_at_or_above("DIAMOND")
+        else:
+            tiers = collector.discovery_tiers(wh, s.min_tier, s.diamond_fallback_min_players)
+        typer.echo(f"本次拉取段位：{tiers}")
+        async with _client(s) as c:
+            n = await collector.discover_matches(
+                c,
+                wh,
+                tiers=tiers,
+                matches_per_player=s.matches_per_player,
+                lookback_days=lookback_days,
+                max_players=max_players,
+            )
+        typer.echo(f"新发现对局 {n} 局")
+
+    asyncio.run(run())
+
+
+@app.command()
+def fetch(limit: int = typer.Option(1000, help="本次最多拉多少局")) -> None:
+    """第 3 步：拉队列里的对局详情并入库。"""
+    s = Settings()
+
+    async def run() -> None:
+        wh = Warehouse(s.db_path)
+        async with _client(s) as c:
+            r = await collector.fetch_matches(c, wh, limit=limit, ranked_queue_id=s.ranked_queue_id)
+        typer.echo(f"入库 {r.stored}，跳过 {r.skipped}，失败 {r.failed}")
+
+    asyncio.run(run())
+
+
+@app.command()
+def collect(
+    max_players: int | None = typer.Option(None),
+    fetch_limit: int = typer.Option(1000),
+    include_diamond: bool = typer.Option(False),
+) -> None:
+    """一键执行三步采集（可以反复运行，自动续跑）。"""
+    players()
+    discover(max_players=max_players, lookback_days=14, include_diamond=include_diamond)
+    fetch(limit=fetch_limit)
+
+
+@app.command()
+def summary() -> None:
+    """打印数据库概况。"""
+    wh = Warehouse(Settings().db_path)
+    typer.echo(json.dumps(wh.summary(), ensure_ascii=False, indent=2, default=str))
+
+
+@app.command("export-parquet")
+def export_parquet(out_dir: Path = typer.Option(Path("../data/parquet"))) -> None:
+    """把分析表导出为 Parquet 文件。"""
+    for p in Warehouse(Settings().db_path).export_parquet(out_dir):
+        typer.echo(p)
+
+
+@app.command()
+def static(out_dir: Path = typer.Option(Path("../data/static")), locale: str = "en_us") -> None:
+    """下载并精简当前版本的静态数据（CommunityDragon）。"""
+    from .static_data.cdragon import download
+
+    typer.echo(download(out_dir, locale=locale))
+
+
+@app.command()
+def replay(path: Path) -> None:
+    """离线回放一个事件文件，打印每一步的状态变化与调度计划。"""
+    from .service.workflow import plan_for
+    from .state.replay import load_events
+    from .state.replay import replay as do_replay
+
+    for t in do_replay(load_events(path)):
+        if t.changes:
+            plan = plan_for(t)
+            typer.echo(
+                f"v{t.state.version:<3} {t.state.round_label or '-':>4}  {t.event.type:<22} "
+                f"变化={sorted(t.changes)}  重算={plan.modules}{'  +LLM' if plan.needs_llm else ''}"
+            )
+
+
+@app.command("send-replay")
+def send_replay(
+    path: Path,
+    url: str = "ws://127.0.0.1:8765/ws",
+    speed: float = typer.Option(0, help="0 = 不等待；1 = 按录制时的真实节奏；10 = 十倍速"),
+) -> None:
+    """模拟 Overwolf 客户端：把事件文件逐条发给本地服务。"""
+    import websockets
+
+    from .state.replay import load_events
+
+    events = load_events(path)
+
+    async def run() -> None:
+        async with websockets.connect(url) as ws:
+            await ws.recv()  # snapshot
+            prev_ts = None
+            for ev in events:
+                if speed and ev.ts and prev_ts:
+                    await asyncio.sleep(max(0.0, (ev.ts - prev_ts) / speed))
+                prev_ts = ev.ts or prev_ts
+                await ws.send(ev.model_dump_json())
+                reply = json.loads(await ws.recv())  # 每个事件一条回复，等它回来再发下一条
+                if reply["type"] == "error":
+                    typer.echo(f"服务拒绝事件 {ev.type}：{reply['detail']}", err=True)
+        typer.echo(f"已发送 {len(events)} 个事件")
+
+    asyncio.run(run())
+
+
+@app.command("export-schema")
+def export_schema(out: Path = typer.Option(Path("../client/schema/events.schema.json"))) -> None:
+    """导出事件 JSON Schema，供 TypeScript 客户端生成类型，保证两端协议一致。"""
+    from .state.events import EventAdapter
+
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(EventAdapter.json_schema(), ensure_ascii=False, indent=2), encoding="utf-8")
+    typer.echo(out)
+
+
+@app.command()
+def serve(host: str = "127.0.0.1", port: int = 8765) -> None:
+    """启动本地分析服务（只监听本机，不对外暴露）。"""
+    import uvicorn
+
+    uvicorn.run("tft_analysis.service.app:app", host=host, port=port)
+
+
+if __name__ == "__main__":
+    app()
