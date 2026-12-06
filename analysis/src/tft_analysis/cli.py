@@ -124,6 +124,29 @@ def export_parquet(out_dir: Path = typer.Option(Path("../data/parquet"))) -> Non
         typer.echo(p)
 
 
+@app.command("build-knowledge")
+def build_knowledge_cmd(
+    min_tier: str | None = typer.Option(
+        None, help="只用这个段位及以上玩家的棋盘；默认用全部（含同局对手，他们段位相近）"
+    ),
+    min_cluster_size: int | None = typer.Option(None, help="一个阵容至少多少个棋盘"),
+) -> None:
+    """离线生成版本知识库：阵容聚类 + 卡池信息，输出到 data/knowledge/。"""
+    from .analytics.knowledge import build_knowledge
+
+    s = Settings()
+    tiers = collector.tiers_at_or_above(min_tier) if min_tier else None
+    k = build_knowledge(Warehouse(s.db_path), tiers, min_cluster_size=min_cluster_size)
+    k.save(s.knowledge_dir)
+    typer.echo(f"阵容 {len(k.comps)} 个，已保存到 {s.knowledge_dir}")
+    for a in k.comps[:15]:
+        core = ", ".join(u.character_id for u in a.core_units[:6])
+        typer.echo(
+            f"#{a.comp_id:<2} {a.name:<28} n={a.n:<5} 均名次 {a.avg_placement:.2f}"
+            f"（收缩 {a.shrunk_avg_placement:.2f}） 前四 {a.top4_rate:.0%}  核心：{core}"
+        )
+
+
 @app.command()
 def static(out_dir: Path = typer.Option(Path("../data/static")), locale: str = "en_us") -> None:
     """下载并精简当前版本的静态数据（CommunityDragon）。"""

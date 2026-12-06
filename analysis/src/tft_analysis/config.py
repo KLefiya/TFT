@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     # 而 "20:1,100:120" 不是合法 JSON，会直接报错。加上 NoDecode 让原始字符串交给下面的校验器解析。
     rate_limits: Annotated[list[tuple[int, float]], NoDecode] = Field(default=[(20, 1.0), (100, 120.0)])
     db_path: Path = Path("../data/tft.duckdb")
+    knowledge_dir: Path = Path("../data/knowledge")  # 版本知识库（tft build-knowledge 生成）
 
     # 采集参数
     min_tier: str = "MASTER"  # 默认只采大师及以上

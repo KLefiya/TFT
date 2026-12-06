@@ -153,14 +153,20 @@ class Warehouse:
             raise
 
     def _insert_dicts(self, table: str, items: list[dict]) -> None:
+        """一条 INSERT 写入多行。
+
+        DuckDB 的 executemany 是逐行执行的，一局对局有约 80 个弈子行，逐行插入很慢；
+        拼成一条多行 VALUES 语句（参数仍然用 ? 绑定，不拼接字符串值）快几十倍。
+        """
         if not items:
             return
         cols = list(items[0].keys())
+        row = "(" + ", ".join("?" for _ in cols) + ")"
         sql = (
-            f"INSERT INTO {table} ({', '.join(cols)}) VALUES ({', '.join('?' for _ in cols)}) "
+            f"INSERT INTO {table} ({', '.join(cols)}) VALUES {', '.join(row for _ in items)} "
             "ON CONFLICT DO NOTHING"
         )
-        self.con.executemany(sql, [[it[c] for c in cols] for it in items])
+        self.con.execute(sql, [it[c] for it in items for c in cols])
 
     # ---------- 杂项 ----------
 
