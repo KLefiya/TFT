@@ -58,14 +58,18 @@ def players() -> None:
 def discover(
     max_players: int | None = typer.Option(None, help="最多处理多少名玩家（调试用）"),
     lookback_days: int = typer.Option(14, help="首次采集回看多少天"),
-    include_diamond: bool = typer.Option(False, help="是否也拉钻石玩家的对局"),
+    include_diamond: bool = typer.Option(False, help="强制包含钻石玩家（不加时，大师+ 人数不足会自动包含）"),
 ) -> None:
     """第 2 步：拉玩家最近的对局 ID 进队列。"""
     s = Settings()
-    tiers = collector.tiers_at_or_above("DIAMOND" if include_diamond else s.min_tier)
 
     async def run() -> None:
         wh = Warehouse(s.db_path)
+        if include_diamond:
+            tiers = collector.tiers_at_or_above("DIAMOND")
+        else:
+            tiers = collector.discovery_tiers(wh, s.min_tier, s.diamond_fallback_min_players)
+        typer.echo(f"本次拉取段位：{tiers}")
         async with _client(s) as c:
             n = await collector.discover_matches(
                 c,

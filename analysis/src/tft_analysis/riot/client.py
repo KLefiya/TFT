@@ -105,10 +105,21 @@ class RiotClient:
 
     # ---- tft-match-v1（区域路由）----
 
-    async def match_ids(self, puuid: str, *, count: int = 20, start_time: int | None = None) -> list[str]:
-        params: dict[str, Any] = {"count": count}
+    async def match_ids(
+        self,
+        puuid: str,
+        *,
+        count: int = 20,
+        start: int = 0,
+        start_time: int | None = None,
+        end_time: int | None = None,
+    ) -> list[str]:
+        """返回对局 ID，新的在前。start 是分页偏移；时间都是秒级时间戳。"""
+        params: dict[str, Any] = {"count": count, "start": start}
         if start_time is not None:
-            params["startTime"] = start_time  # 秒级时间戳，只拉这之后的对局（增量同步）
+            params["startTime"] = start_time  # 只要这之后的对局（增量同步）
+        if end_time is not None:
+            params["endTime"] = end_time  # 只要这之前的对局（固定区间上界，避免翻页时新对局插进来）
         data = await self._get(self.region, f"/tft/match/v1/matches/by-puuid/{puuid}/ids", params)
         return data or []
 

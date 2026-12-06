@@ -93,38 +93,78 @@ async def refresh_players(
     return PlayerRefreshResult(len(apex), len(diamond), fallback)
 
 
+def discovery_tiers(wh: Warehouse, min_tier: str, diamond_fallback_min_players: int) -> list[str]:
+    """第 2 步该拉哪些段位的玩家。
+
+    和第 1 步用同一个判断：大师+ 人数低于阈值时自动包含钻石。
+    这个判断基于库里的数据而不是第 1 步的返回值，所以单独运行 `tft discover` 时结果也一致。
+    """
+    tiers = tiers_at_or_above(min_tier)
+    if "DIAMOND" not in tiers:
+        apex = wh.con.execute(
+            "SELECT count(*) FROM players WHERE tier IN ('CHALLENGER', 'GRANDMASTER', 'MASTER')"
+        ).fetchone()[0]
+        if apex < diamond_fallback_min_players:
+            tiers = tiers_at_or_above("DIAMOND")
+    return tiers
+
+
+PAGE_SIZE = 100
+
+
 async def discover_matches(
     client: RiotClient,
     wh: Warehouse,
     *,
     tiers: list[str],
-    matches_per_player: int = 20,
+    matches_per_player: int = 200,
     lookback_days: int = 14,
     max_players: int | None = None,
     concurrency: int = 8,
 ) -> int:
     """第 2 步：对每个玩家拉最近的对局 ID，进队列去重。
 
-    增量同步：玩家上次拉过的话，只拉 last_crawled_at 之后的对局；
-    第一次拉的话，回看 lookback_days 天（大致覆盖当前版本和上一个版本）。
+    增量同步：每个玩家有一条「水位线」last_crawled_at，表示这之前的对局都已经拉过。
+    - 本次拉取的区间是 [水位线, cutoff)，第一次拉的话水位线是 lookback_days 天前。
+    - cutoff 在请求开始前就定好：请求过程中新打完的对局不在本区间，留给下一次，不会漏。
+    - 区间内对局可能超过一页，所以按页翻到底，确认整个区间拉完了才把水位线推进到 cutoff。
+      如果翻到 matches_per_player 上限还没拉完（极少见，比如停采了很久），记录警告、
+      不推进水位线：已拉到的 ID 照样入队（队列会去重），下次从同一水位线重试。
     """
     players = wh.players_to_crawl(tiers, max_players)
-    default_since = datetime.now(UTC) - timedelta(days=lookback_days)
+    cutoff = datetime.now(UTC)
+    default_since = cutoff - timedelta(days=lookback_days)
     sem = asyncio.Semaphore(concurrency)
     new_total = 0
 
-    async def one(puuid: str, last: datetime | None) -> tuple[str, list[str]]:
+    async def one(puuid: str, last: datetime | None) -> tuple[str, list[str], bool]:
         since = last.replace(tzinfo=UTC) if last else default_since
+        ids: list[str] = []
+        complete = False
         async with sem:
-            ids = await client.match_ids(puuid, count=matches_per_player, start_time=int(since.timestamp()))
-        return puuid, ids
+            while len(ids) < matches_per_player:
+                page = await client.match_ids(
+                    puuid,
+                    count=min(PAGE_SIZE, matches_per_player - len(ids)),
+                    start=len(ids),
+                    start_time=int(since.timestamp()),
+                    end_time=int(cutoff.timestamp()),
+                )
+                ids += page
+                if len(page) < PAGE_SIZE:  # 最后一页不满，说明区间已经拉完
+                    complete = True
+                    break
+        return puuid, ids, complete
 
     tasks = [asyncio.create_task(one(puuid, last)) for puuid, last in players]
     for done, fut in enumerate(asyncio.as_completed(tasks), 1):
-        puuid, ids = await fut
+        puuid, ids, complete = await fut
         # 数据库写入都在这一个协程里串行做，避免并发写同一个 DuckDB 连接
         new_total += wh.enqueue_matches(ids, client.region, puuid)
-        wh.mark_player_crawled(puuid)
+        if complete:
+            wh.mark_player_crawled(puuid, cutoff)
+        else:
+            log.warning("玩家 %s 区间内对局超过 %d 局，水位线不推进，下次继续", puuid, matches_per_player)
         if done % 50 == 0:
             log.info("已处理 %d/%d 名玩家，新对局 %d", done, len(players), new_total)
     return new_total

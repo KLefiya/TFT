@@ -44,3 +44,11 @@ def test_normalize_picks_latest_standard_set():
 def test_unknown_set_raises():
     with pytest.raises(ValueError):
         normalize(RAW, set_number=99)
+
+
+def test_rate_limits_env_format(monkeypatch):
+    """.env.example 里的 "20:1,100:120" 写法必须能被解析（之前会被当 JSON 解析而报错）。"""
+    from tft_analysis.config import Settings
+
+    monkeypatch.setenv("TFT_RATE_LIMITS", "20:1,100:120")
+    assert Settings(_env_file=None).rate_limits == [(20, 1.0), (100, 120.0)]

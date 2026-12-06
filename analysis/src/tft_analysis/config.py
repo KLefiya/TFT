@@ -8,9 +8,10 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Annotated
 
 from pydantic import Field, SecretStr, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
 class Settings(BaseSettings):
@@ -20,13 +21,15 @@ class Settings(BaseSettings):
     riot_api_key: SecretStr | None = None
     platform: str = "na1"
     # 形如 "20:1,100:120"：每 1 秒最多 20 次、每 120 秒最多 100 次（开发者 Key 默认值）。
-    rate_limits: list[tuple[int, float]] = Field(default=[(20, 1.0), (100, 120.0)])
+    # NoDecode：列表类型的字段，pydantic-settings 默认会先把环境变量当 JSON 解析，
+    # 而 "20:1,100:120" 不是合法 JSON，会直接报错。加上 NoDecode 让原始字符串交给下面的校验器解析。
+    rate_limits: Annotated[list[tuple[int, float]], NoDecode] = Field(default=[(20, 1.0), (100, 120.0)])
     db_path: Path = Path("../data/tft.duckdb")
 
     # 采集参数
     min_tier: str = "MASTER"  # 默认只采大师及以上
     diamond_fallback_min_players: int = 300  # 大师+ 玩家少于这个数时，放宽到钻石
-    matches_per_player: int = 20
+    matches_per_player: int = 200  # 每个玩家每次增量同步最多拉多少个对局 ID（分页拉取）
     ranked_queue_id: int = 1100  # 1100 = 标准排位
 
     @field_validator("rate_limits", mode="before")
