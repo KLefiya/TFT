@@ -1,0 +1,13 @@
+{
+  "name": "tft-overwolf-client",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Overwolf 客户端（当前为接口桩）：读取 TFT 游戏事件，转发给本地 Python 服务，并显示推荐窗口",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0"
+  }
+}

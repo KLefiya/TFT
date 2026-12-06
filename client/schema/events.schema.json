@@ -1,0 +1,596 @@
+{
+  "$defs": {
+    "AugmentOptionsShown": {
+      "additionalProperties": false,
+      "properties": {
+        "ts": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "事件发生时间（Unix 秒），回放时用于还原节奏",
+          "title": "Ts"
+        },
+        "type": {
+          "const": "augment_options_shown",
+          "default": "augment_options_shown",
+          "title": "Type",
+          "type": "string"
+        },
+        "options": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Options",
+          "type": "array"
+        },
+        "source": {
+          "default": "manual",
+          "enum": [
+            "overwolf",
+            "manual",
+            "ocr"
+          ],
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "options"
+      ],
+      "title": "AugmentOptionsShown",
+      "type": "object"
+    },
+    "AugmentPicked": {
+      "additionalProperties": false,
+      "properties": {
+        "ts": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "事件发生时间（Unix 秒），回放时用于还原节奏",
+          "title": "Ts"
+        },
+        "type": {
+          "const": "augment_picked",
+          "default": "augment_picked",
+          "title": "Type",
+          "type": "string"
+        },
+        "augment": {
+          "title": "Augment",
+          "type": "string"
+        }
+      },
+      "required": [
+        "augment"
+      ],
+      "title": "AugmentPicked",
+      "type": "object"
+    },
+    "BoardUpdated": {
+      "additionalProperties": false,
+      "properties": {
+        "ts": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "事件发生时间（Unix 秒），回放时用于还原节奏",
+          "title": "Ts"
+        },
+        "type": {
+          "const": "board_updated",
+          "default": "board_updated",
+          "title": "Type",
+          "type": "string"
+        },
+        "board": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/UnitPiece"
+          },
+          "title": "Board",
+          "type": "array"
+        },
+        "bench": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/UnitPiece"
+          },
+          "title": "Bench",
+          "type": "array"
+        }
+      },
+      "title": "BoardUpdated",
+      "type": "object"
+    },
+    "GoldChanged": {
+      "additionalProperties": false,
+      "properties": {
+        "ts": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "事件发生时间（Unix 秒），回放时用于还原节奏",
+          "title": "Ts"
+        },
+        "type": {
+          "const": "gold_changed",
+          "default": "gold_changed",
+          "title": "Type",
+          "type": "string"
+        },
+        "gold": {
+          "minimum": 0,
+          "title": "Gold",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "gold"
+      ],
+      "title": "GoldChanged",
+      "type": "object"
+    },
+    "HealthChanged": {
+      "additionalProperties": false,
+      "properties": {
+        "ts": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "事件发生时间（Unix 秒），回放时用于还原节奏",
+          "title": "Ts"
+        },
+        "type": {
+          "const": "health_changed",
+          "default": "health_changed",
+          "title": "Type",
+          "type": "string"
+        },
+        "hp": {
+          "title": "Hp",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "hp"
+      ],
+      "title": "HealthChanged",
+      "type": "object"
+    },
+    "ItemBenchUpdated": {
+      "additionalProperties": false,
+      "properties": {
+        "ts": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "事件发生时间（Unix 秒），回放时用于还原节奏",
+          "title": "Ts"
+        },
+        "type": {
+          "const": "item_bench_updated",
+          "default": "item_bench_updated",
+          "title": "Type",
+          "type": "string"
+        },
+        "items": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Items",
+          "type": "array"
+        }
+      },
+      "title": "ItemBenchUpdated",
+      "type": "object"
+    },
+    "LevelChanged": {
+      "additionalProperties": false,
+      "properties": {
+        "ts": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "事件发生时间（Unix 秒），回放时用于还原节奏",
+          "title": "Ts"
+        },
+        "type": {
+          "const": "level_changed",
+          "default": "level_changed",
+          "title": "Type",
+          "type": "string"
+        },
+        "level": {
+          "maximum": 10,
+          "minimum": 1,
+          "title": "Level",
+          "type": "integer"
+        },
+        "xp": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Xp",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "level"
+      ],
+      "title": "LevelChanged",
+      "type": "object"
+    },
+    "MatchEnded": {
+      "additionalProperties": false,
+      "properties": {
+        "ts": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "事件发生时间（Unix 秒），回放时用于还原节奏",
+          "title": "Ts"
+        },
+        "type": {
+          "const": "match_ended",
+          "default": "match_ended",
+          "title": "Type",
+          "type": "string"
+        },
+        "placement": {
+          "maximum": 8,
+          "minimum": 1,
+          "title": "Placement",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "placement"
+      ],
+      "title": "MatchEnded",
+      "type": "object"
+    },
+    "MatchStarted": {
+      "additionalProperties": false,
+      "properties": {
+        "ts": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "事件发生时间（Unix 秒），回放时用于还原节奏",
+          "title": "Ts"
+        },
+        "type": {
+          "const": "match_started",
+          "default": "match_started",
+          "title": "Type",
+          "type": "string"
+        },
+        "match_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Match Id"
+        }
+      },
+      "title": "MatchStarted",
+      "type": "object"
+    },
+    "OpponentUpdated": {
+      "additionalProperties": false,
+      "properties": {
+        "ts": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "事件发生时间（Unix 秒），回放时用于还原节奏",
+          "title": "Ts"
+        },
+        "type": {
+          "const": "opponent_updated",
+          "default": "opponent_updated",
+          "title": "Type",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "hp": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Hp"
+        },
+        "board": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/UnitPiece"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Board"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "OpponentUpdated",
+      "type": "object"
+    },
+    "RoundChanged": {
+      "additionalProperties": false,
+      "properties": {
+        "ts": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "事件发生时间（Unix 秒），回放时用于还原节奏",
+          "title": "Ts"
+        },
+        "type": {
+          "const": "round_changed",
+          "default": "round_changed",
+          "title": "Type",
+          "type": "string"
+        },
+        "stage": {
+          "minimum": 1,
+          "title": "Stage",
+          "type": "integer"
+        },
+        "round": {
+          "minimum": 1,
+          "title": "Round",
+          "type": "integer"
+        },
+        "round_type": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "PVP / PVE / carousel / augment 等",
+          "title": "Round Type"
+        }
+      },
+      "required": [
+        "stage",
+        "round"
+      ],
+      "title": "RoundChanged",
+      "type": "object"
+    },
+    "ShopUpdated": {
+      "additionalProperties": false,
+      "properties": {
+        "ts": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "事件发生时间（Unix 秒），回放时用于还原节奏",
+          "title": "Ts"
+        },
+        "type": {
+          "const": "shop_updated",
+          "default": "shop_updated",
+          "title": "Type",
+          "type": "string"
+        },
+        "slots": {
+          "description": "商店 5 个格子，已买走的格子为 null",
+          "items": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Slots",
+          "type": "array"
+        }
+      },
+      "required": [
+        "slots"
+      ],
+      "title": "ShopUpdated",
+      "type": "object"
+    },
+    "UnitPiece": {
+      "additionalProperties": false,
+      "description": "棋盘或备战席上的一个弈子。",
+      "properties": {
+        "character_id": {
+          "description": "弈子 ID，如 TFT16_Ahri，与静态数据和 Riot API 一致",
+          "title": "Character Id",
+          "type": "string"
+        },
+        "star": {
+          "default": 1,
+          "maximum": 4,
+          "minimum": 1,
+          "title": "Star",
+          "type": "integer"
+        },
+        "items": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "position": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "棋盘格坐标，备战席为 None",
+          "title": "Position"
+        }
+      },
+      "required": [
+        "character_id"
+      ],
+      "title": "UnitPiece",
+      "type": "object"
+    }
+  },
+  "discriminator": {
+    "mapping": {
+      "augment_options_shown": "#/$defs/AugmentOptionsShown",
+      "augment_picked": "#/$defs/AugmentPicked",
+      "board_updated": "#/$defs/BoardUpdated",
+      "gold_changed": "#/$defs/GoldChanged",
+      "health_changed": "#/$defs/HealthChanged",
+      "item_bench_updated": "#/$defs/ItemBenchUpdated",
+      "level_changed": "#/$defs/LevelChanged",
+      "match_ended": "#/$defs/MatchEnded",
+      "match_started": "#/$defs/MatchStarted",
+      "opponent_updated": "#/$defs/OpponentUpdated",
+      "round_changed": "#/$defs/RoundChanged",
+      "shop_updated": "#/$defs/ShopUpdated"
+    },
+    "propertyName": "type"
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/MatchStarted"
+    },
+    {
+      "$ref": "#/$defs/RoundChanged"
+    },
+    {
+      "$ref": "#/$defs/GoldChanged"
+    },
+    {
+      "$ref": "#/$defs/LevelChanged"
+    },
+    {
+      "$ref": "#/$defs/HealthChanged"
+    },
+    {
+      "$ref": "#/$defs/ShopUpdated"
+    },
+    {
+      "$ref": "#/$defs/BoardUpdated"
+    },
+    {
+      "$ref": "#/$defs/ItemBenchUpdated"
+    },
+    {
+      "$ref": "#/$defs/AugmentOptionsShown"
+    },
+    {
+      "$ref": "#/$defs/AugmentPicked"
+    },
+    {
+      "$ref": "#/$defs/OpponentUpdated"
+    },
+    {
+      "$ref": "#/$defs/MatchEnded"
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+# 手写的示例事件文件（合成数据，弈子/海克斯 ID 为占位符），用于测试和演示回放。
+# 真实文件将由 Overwolf 客户端在对局中录制，格式完全相同：一行一个 JSON 事件。
+{"type": "match_started", "match_id": "DEMO_1", "ts": 1765000000}
+{"type": "round_changed", "stage": 1, "round": 1, "round_type": "carousel", "ts": 1765000005}
+{"type": "board_updated", "board": [], "bench": [{"character_id": "TFTX_Alpha", "star": 1}], "ts": 1765000030}
+{"type": "round_changed", "stage": 1, "round": 2, "round_type": "PVE", "ts": 1765000040}
+{"type": "gold_changed", "gold": 2, "ts": 1765000041}
+{"type": "shop_updated", "slots": ["TFTX_Alpha", "TFTX_Bravo", "TFTX_Charlie", "TFTX_Delta", "TFTX_Echo"], "ts": 1765000042}
+{"type": "gold_changed", "gold": 1, "ts": 1765000045}
+{"type": "shop_updated", "slots": [null, "TFTX_Bravo", "TFTX_Charlie", "TFTX_Delta", "TFTX_Echo"], "ts": 1765000045}
+{"type": "board_updated", "board": [{"character_id": "TFTX_Alpha", "star": 1, "position": "r0c3"}], "bench": [{"character_id": "TFTX_Alpha", "star": 1}], "ts": 1765000046}
+{"type": "round_changed", "stage": 2, "round": 1, "round_type": "augment", "ts": 1765000200}
+{"type": "augment_options_shown", "options": ["TFTX_Augment_Econ", "TFTX_Augment_Combat", "TFTX_Augment_Item"], "source": "manual", "ts": 1765000201}
+{"type": "augment_picked", "augment": "TFTX_Augment_Econ", "ts": 1765000210}
+{"type": "item_bench_updated", "items": ["TFT_Item_BFSword", "TFT_Item_RecurveBow"], "ts": 1765000215}
+{"type": "level_changed", "level": 4, "xp": 2, "ts": 1765000220}
+{"type": "opponent_updated", "name": "OpponentA", "hp": 92, "ts": 1765000300}
+{"type": "health_changed", "hp": 95, "ts": 1765000301}
+{"type": "round_changed", "stage": 3, "round": 2, "round_type": "PVP", "ts": 1765000700}
+{"type": "board_updated", "board": [{"character_id": "TFTX_Alpha", "star": 2, "items": ["TFT_Item_GiantSlayer"], "position": "r0c3"}, {"character_id": "TFTX_Bravo", "star": 1, "position": "r1c2"}], "bench": [], "ts": 1765000710}
+{"type": "item_bench_updated", "items": [], "ts": 1765000711}
+{"type": "match_ended", "placement": 3, "ts": 1765001800}

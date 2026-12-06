@@ -1,0 +1,29 @@
+{
+  "metadata": {"data_version": "6", "match_id": "NA1_1000000001", "participants": ["puuid-a", "puuid-b"]},
+  "info": {
+    "game_datetime": 1764979200000,
+    "game_length": 2100.5,
+    "game_version": "Version 16.23.712.1 (Nov 20 2026/12:00:00) [PUBLIC] <Releases/16.23>",
+    "queue_id": 1100,
+    "tft_game_type": "standard",
+    "tft_set_core_name": "TFTSetX",
+    "tft_set_number": 16,
+    "participants": [
+      {
+        "puuid": "puuid-a", "placement": 1, "level": 9, "gold_left": 3, "last_round": 38,
+        "time_eliminated": 2100.5, "total_damage_to_players": 180, "players_eliminated": 3,
+        "augments": ["TFTX_Augment_Econ", "TFTX_Augment_Combat"],
+        "traits": [{"name": "TFTX_Trait_Mage", "num_units": 4, "style": 2, "tier_current": 2, "tier_total": 3}],
+        "units": [
+          {"character_id": "TFTX_Alpha", "tier": 3, "rarity": 0, "itemNames": ["TFT_Item_GiantSlayer"]},
+          {"character_id": "TFTX_Alpha", "tier": 1, "rarity": 0, "itemNames": []}
+        ]
+      },
+      {
+        "puuid": "puuid-b", "placement": 8, "level": 7,
+        "traits": [],
+        "units": [{"character_id": "TFTX_Bravo", "tier": 2, "rarity": 1, "items": [44]}]
+      }
+    ]
+  }
+}
