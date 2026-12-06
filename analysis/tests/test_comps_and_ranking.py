@@ -90,3 +90,11 @@ def test_knowledge_roundtrip(tmp_path):
     k.save(tmp_path)
     k2 = Knowledge.load(tmp_path)
     assert k2.comps == k.comps and k2.rules.units_per_cost == k.rules.units_per_cost
+
+
+def test_only_latest_set_is_used():
+    wh = make_warehouse(30, set_number=18)
+    wh.con.execute("UPDATE units SET character_id = 'OLD_' || character_id")  # 上个赛季的卡
+    make_warehouse(120, set_number=19, wh=wh)
+    k = build_knowledge(wh)
+    assert not any(u.character_id.startswith("OLD_") for c in k.comps for u in c.core_units)

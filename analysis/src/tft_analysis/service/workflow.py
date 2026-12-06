@@ -45,6 +45,9 @@ class Plan:
 
 def plan_for(t: Transition) -> Plan:
     modules: list[str] = []
+    if t.event.type == "match_started":
+        # 新对局一定要重置推荐历史；不能只看 match_id 是否变化（客户端可能不给 match_id）
+        modules.append("reset")
     for change in sorted(t.changes):
         for m in TRIGGERS.get(change, ()):
             if m not in modules:

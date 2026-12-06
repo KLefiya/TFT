@@ -15,7 +15,7 @@ from pathlib import Path
 
 from ..ranking.pool import ShopRules
 from ..storage.db import Warehouse
-from .comps import RARITY_TO_COST, Archetype, build_comp_library, load_library, save_library
+from .comps import RARITY_TO_COST, Archetype, build_comp_library, latest_set, load_library, save_library
 
 
 @dataclass
@@ -36,13 +36,19 @@ class Knowledge:
         )
 
 
-def units_per_cost(wh: Warehouse) -> dict[int, int]:
-    """从对局数据里数出每个费用有多少种卡（静态数据缺失时也能用）。"""
+def units_per_cost(wh: Warehouse, set_number: int | None = None) -> dict[int, int]:
+    """从对局数据里数出每个费用有多少种卡（静态数据缺失时也能用）。只数指定赛季（默认最新）。"""
     rows = wh.con.execute(
-        "SELECT rarity, count(DISTINCT character_id) FROM units WHERE rarity IS NOT NULL GROUP BY rarity"
+        "SELECT u.rarity, count(DISTINCT u.character_id) FROM units u JOIN matches m USING (match_id) "
+        "WHERE u.rarity IS NOT NULL AND m.tft_set_number = ? GROUP BY u.rarity",
+        [set_number or latest_set(wh)],
     ).fetchall()
     return {RARITY_TO_COST[r]: n for r, n in rows if r in RARITY_TO_COST}
 
 
-def build_knowledge(wh: Warehouse, tiers: list[str] | None = None, **kw) -> Knowledge:
-    return Knowledge(build_comp_library(wh, tiers, **kw), ShopRules(units_per_cost=units_per_cost(wh)))
+def build_knowledge(
+    wh: Warehouse, tiers: list[str] | None = None, patch: str | None = None, **kw
+) -> Knowledge:
+    set_number = latest_set(wh)
+    comps = build_comp_library(wh, tiers, set_number, patch, **kw)
+    return Knowledge(comps, ShopRules(units_per_cost=units_per_cost(wh, set_number)))

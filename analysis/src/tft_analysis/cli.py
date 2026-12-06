@@ -130,13 +130,14 @@ def build_knowledge_cmd(
         None, help="只用这个段位及以上玩家的棋盘；默认用全部（含同局对手，他们段位相近）"
     ),
     min_cluster_size: int | None = typer.Option(None, help="一个阵容至少多少个棋盘"),
+    patch: str | None = typer.Option(None, help="只用某个版本的对局，如 19.2（默认：最新赛季全部）"),
 ) -> None:
     """离线生成版本知识库：阵容聚类 + 卡池信息，输出到 data/knowledge/。"""
     from .analytics.knowledge import build_knowledge
 
     s = Settings()
     tiers = collector.tiers_at_or_above(min_tier) if min_tier else None
-    k = build_knowledge(Warehouse(s.db_path), tiers, min_cluster_size=min_cluster_size)
+    k = build_knowledge(Warehouse(s.db_path), tiers, patch, min_cluster_size=min_cluster_size)
     k.save(s.knowledge_dir)
     typer.echo(f"阵容 {len(k.comps)} 个，已保存到 {s.knowledge_dir}")
     for a in k.comps[:15]:

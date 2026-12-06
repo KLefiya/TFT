@@ -23,9 +23,11 @@ def _unit(cid: str, rng: random.Random) -> dict:
     return {"character_id": cid, "tier": star, "rarity": rarity, "itemNames": items}
 
 
-def make_warehouse(n_matches: int = 120, seed: int = 0) -> Warehouse:
+def make_warehouse(
+    n_matches: int = 120, seed: int = 0, set_number: int = 19, wh: Warehouse | None = None
+) -> Warehouse:
     rng = random.Random(seed)
-    wh = Warehouse(":memory:")
+    wh = wh or Warehouse(":memory:")
     names = list(ARCHETYPES)
     for m in range(n_matches):
         players = []
@@ -46,11 +48,11 @@ def make_warehouse(n_matches: int = 120, seed: int = 0) -> Warehouse:
             for i, (_, board, trait, _) in enumerate(players)
         ]
         raw = {
-            "metadata": {"match_id": f"M{m}"},
+            "metadata": {"match_id": f"S{set_number}M{m}"},
             "info": {
                 "game_datetime": 1764979200000,
                 "queue_id": 1100,
-                "tft_set_number": 19,
+                "tft_set_number": set_number,
                 "participants": participants,
             },
         }

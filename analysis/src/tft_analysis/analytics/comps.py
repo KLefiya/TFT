@@ -73,19 +73,36 @@ class Archetype:
     main_traits: list[str]
 
 
-def load_boards(wh: Warehouse, tiers: list[str] | None = None) -> list[Board]:
-    """从仓库读出所有终局棋盘。tiers 不为空时只取这些段位的玩家（采集表里查不到段位的对手会被排除）。"""
-    tier_filter = ""
-    params: list = []
+def latest_set(wh: Warehouse) -> int | None:
+    return wh.con.execute("SELECT max(tft_set_number) FROM matches").fetchone()[0]
+
+
+def load_boards(
+    wh: Warehouse, tiers: list[str] | None = None, set_number: int | None = None, patch: str | None = None
+) -> list[Board]:
+    """读出终局棋盘。
+
+    - 默认只取最新赛季：不同赛季的弈子完全不同，混在一起会推荐当前版本不存在的卡。
+    - patch 不为空时只取该版本（版本号由 matches_with_patch 视图推断）。
+    - tiers 不为空时只取这些段位的玩家（采集表里查不到段位的对手会被排除）。
+    """
+    set_number = set_number or latest_set(wh)
+    conds = ["m.tft_set_number = ?"]
+    params: list = [set_number]
+    if patch:
+        conds.append("m.patch = ?")
+        params.append(patch)
     if tiers:
-        tier_filter = f"WHERE p.player_tier IN ({','.join('?' for _ in tiers)})"
-        params = list(tiers)
+        conds.append(f"p.player_tier IN ({','.join('?' for _ in tiers)})")
+        params += list(tiers)
+    tier_filter = "WHERE " + " AND ".join(conds)
     rows = wh.con.execute(
         f"""
         SELECT p.match_id, p.puuid, p.placement, p.level,
                list(struct_pack(c := u.character_id, s := u.star, r := u.rarity, i := u.items)
                     ORDER BY u.slot) AS units
         FROM participants_with_tier p
+        JOIN matches_with_patch m USING (match_id)
         JOIN units u USING (match_id, puuid)
         {tier_filter}
         GROUP BY ALL
@@ -219,8 +236,14 @@ def _short(api_name: str) -> str:
     return s.rstrip("0123456789") or s
 
 
-def build_comp_library(wh: Warehouse, tiers: list[str] | None = None, **kw) -> list[Archetype]:
-    boards = load_boards(wh, tiers)
+def build_comp_library(
+    wh: Warehouse,
+    tiers: list[str] | None = None,
+    set_number: int | None = None,
+    patch: str | None = None,
+    **kw,
+) -> list[Archetype]:
+    boards = load_boards(wh, tiers, set_number, patch)
     if not boards:
         raise ValueError("库里没有对局数据，先运行 `tft collect`")
     labels = cluster_boards(boards, **kw)
