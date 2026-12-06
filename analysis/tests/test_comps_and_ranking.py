@@ -98,3 +98,19 @@ def test_only_latest_set_is_used():
     make_warehouse(120, set_number=19, wh=wh)
     k = build_knowledge(wh)
     assert not any(u.character_id.startswith("OLD_") for c in k.comps for u in c.core_units)
+
+
+def test_merge_similar_clusters_joins_variants():
+    import numpy as np
+
+    from tft_analysis.analytics.comps import Board, merge_similar_clusters
+
+    def board(units):
+        return Board("m", "p", 1, 8, [(u, 1, 0, []) for u in units], {})
+
+    a = [board(["A", "B", "C", "D", "E", "F"])] * 10  # 变体 1
+    b = [board(["A", "B", "C", "D", "E", "G"])] * 10  # 变体 2：只换了一张
+    c = [board(["X", "Y", "Z", "W", "V", "U"])] * 10  # 完全不同的阵容
+    labels = np.array([0] * 10 + [1] * 10 + [2] * 10)
+    merged = merge_similar_clusters(a + b + c, labels)
+    assert len(set(merged[:20])) == 1 and merged[25] != merged[0]

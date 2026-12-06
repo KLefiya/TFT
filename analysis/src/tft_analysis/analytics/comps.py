@@ -159,6 +159,42 @@ def cluster_boards(
     return HDBSCAN(min_cluster_size=min_cluster_size, min_samples=5, copy=True).fit_predict(Z)
 
 
+def _core_set(members: list[Board], threshold: float = 0.5) -> set[str]:
+    count: Counter[str] = Counter()
+    for b in members:
+        count.update({cid for cid, *_ in b.units})
+    return {cid for cid, c in count.items() if c / len(members) >= threshold}
+
+
+def merge_similar_clusters(boards: list[Board], labels: np.ndarray, threshold: float = 0.6) -> np.ndarray:
+    """合并核心卡高度重合的类。
+
+    实测发现 HDBSCAN 会把同一套阵容的不同成型阶段或小变体拆成好几类
+    （例如核心卡 6 张里有 5 张相同）。对每两类算核心卡集合的 Jaccard 相似度
+    （交集 / 并集），超过阈值就合并（并查集），这样阵容库更接近玩家心里的「一套阵容」。
+    """
+    groups: dict[int, list[Board]] = defaultdict(list)
+    for b, lab in zip(boards, labels, strict=True):
+        if lab >= 0:
+            groups[int(lab)].append(b)
+    cores = {lab: _core_set(m) for lab, m in groups.items()}
+    parent = {lab: lab for lab in cores}
+
+    def find(x: int) -> int:
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    labs = sorted(cores)
+    for i, a in enumerate(labs):
+        for b in labs[i + 1 :]:
+            union = cores[a] | cores[b]
+            if union and len(cores[a] & cores[b]) / len(union) >= threshold:
+                parent[find(b)] = find(a)
+    return np.array([find(int(lab)) if lab >= 0 else -1 for lab in labels])
+
+
 def summarize(boards: list[Board], labels: np.ndarray) -> list[Archetype]:
     total = len(boards)
     groups: dict[int, list[Board]] = defaultdict(list)
@@ -224,10 +260,25 @@ def summarize(boards: list[Board], labels: np.ndarray) -> list[Archetype]:
                 main_traits=main_traits,
             )
         )
+    _disambiguate_names(archetypes)
     archetypes.sort(key=lambda a: a.shrunk_avg_placement)
     for new_id, a in enumerate(archetypes):  # 按强度重新编号，0 号最强，便于阅读
         a.comp_id = new_id
     return archetypes
+
+
+def _disambiguate_names(archetypes: list[Archetype]) -> None:
+    """合并后仍然同名的阵容（同羁绊同主 C 但打法不同），在名字后面加上它独有的核心卡。"""
+    by_name: dict[str, list[Archetype]] = defaultdict(list)
+    for a in archetypes:
+        by_name[a.name].append(a)
+    for same in by_name.values():
+        if len(same) < 2:
+            continue
+        for a in same:
+            others = {u.character_id for o in same if o is not a for u in o.core_units}
+            unique = next((u.character_id for u in a.core_units if u.character_id not in others), None)
+            a.name += f" · {_short(unique)}" if unique else f" · #{a.comp_id}"
 
 
 def _short(api_name: str) -> str:
@@ -246,9 +297,11 @@ def build_comp_library(
     boards = load_boards(wh, tiers, set_number, patch)
     if not boards:
         raise ValueError("库里没有对局数据，先运行 `tft collect`")
-    labels = cluster_boards(boards, **kw)
+    labels = merge_similar_clusters(boards, cluster_boards(boards, **kw))
     noise = float((labels < 0).mean())
-    log.info("棋盘 %d 个，聚出 %d 个阵容，噪声比例 %.0f%%", len(boards), labels.max() + 1, noise * 100)
+    log.info(
+        "棋盘 %d 个，合并后 %d 个阵容，噪声比例 %.0f%%", len(boards), len(set(labels) - {-1}), noise * 100
+    )
     return summarize(boards, labels)
 
 
