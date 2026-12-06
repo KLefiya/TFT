@@ -1,0 +1,23 @@
+# 密钥：Riot API Key 只放在本地 .env，永远不提交
+.env
+*.env
+!.env.example
+
+# 本地数据（体积大、可重新生成）
+data/*
+!data/.gitkeep
+*.duckdb
+*.duckdb.wal
+*.parquet
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# Node / Overwolf
+node_modules/
+dist/
