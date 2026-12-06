@@ -1,5 +1,7 @@
 """端到端测试三步采集：假 Riot 服务器 + 内存 DuckDB。"""
 
+import json
+
 import httpx
 
 from tft_analysis.pipeline import collector
@@ -94,3 +96,43 @@ async def test_discovery_cap_does_not_advance_watermark():
     async with c:
         await collector.discover_matches(c, wh, tiers=["MASTER"], matches_per_player=100)
     assert wh.players_to_crawl(["MASTER"])[0][1] is None
+
+
+async def test_collect_platforms_parallel_and_region_scoped(match_raw):
+    """两个大区同时采集：玩家按服区分，对局按大区去各自的主机拉。"""
+    from tft_analysis.riot.rate_limiter import MultiWindowRateLimiter
+
+    hosts = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        hosts.append(req.url.host)
+        host, path = req.url.host.split(".")[0], req.url.path
+        if path == "/tft/league/v1/master":
+            return httpx.Response(200, json={"entries": [{"puuid": f"{host}-p", "rank": "I"}]})
+        if path.startswith("/tft/league/v1/"):
+            return httpx.Response(200, json={"entries": []} if "entries" not in path else [])
+        if path.endswith("/ids"):
+            return httpx.Response(200, json=[f"{host.upper()}_1"])
+        raw = json.loads(json.dumps(match_raw))
+        raw["metadata"]["match_id"] = path.split("/")[-1]
+        return httpx.Response(200, json=raw)
+
+    shared: dict[str, MultiWindowRateLimiter] = {}
+    clients = [
+        RiotClient("k", p, rate_limits=[(1000, 1.0)], transport=httpx.MockTransport(handler), limiters=shared)
+        for p in ("euw1", "kr")
+    ]
+    wh = Warehouse(":memory:")
+    results = await collector.collect_platforms(clients, wh, diamond_fallback_min_players=0)
+    assert {r: res.stored for r, res in results.items()} == {"europe": 1, "asia": 1}
+    assert dict(wh.con.execute("SELECT region, count(*) FROM matches GROUP BY region").fetchall()) == {
+        "europe": 1,
+        "asia": 1,
+    }
+    assert {
+        "euw1.api.riotgames.com",
+        "kr.api.riotgames.com",
+        "europe.api.riotgames.com",
+        "asia.api.riotgames.com",
+    } <= set(hosts)
+    assert set(shared) == {"euw1", "kr", "europe", "asia"}  # 每个主机一份限流器，所有客户端共享

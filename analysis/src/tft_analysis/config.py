@@ -20,6 +20,8 @@ class Settings(BaseSettings):
     # SecretStr：打印或写日志时显示为 '**********'，防止 Key 意外泄漏到日志里。
     riot_api_key: SecretStr | None = None
     platform: str = "na1"
+    # 多服采集：逗号分隔，如 "euw1,na1,kr"；写 all 表示所有服。为空时只采 platform。
+    platforms: Annotated[list[str], NoDecode] = Field(default_factory=list)
     # 形如 "20:1,100:120"：每 1 秒最多 20 次、每 120 秒最多 100 次（开发者 Key 默认值）。
     # NoDecode：列表类型的字段，pydantic-settings 默认会先把环境变量当 JSON 解析，
     # 而 "20:1,100:120" 不是合法 JSON，会直接报错。加上 NoDecode 让原始字符串交给下面的校验器解析。
@@ -32,6 +34,20 @@ class Settings(BaseSettings):
     diamond_fallback_min_players: int = 300  # 大师+ 玩家少于这个数时，放宽到钻石
     matches_per_player: int = 200  # 每个玩家每次增量同步最多拉多少个对局 ID（分页拉取）
     ranked_queue_id: int = 1100  # 1100 = 标准排位
+
+    @field_validator("platforms", mode="before")
+    @classmethod
+    def _parse_platforms(cls, v: object) -> object:
+        if isinstance(v, str):
+            return [p.strip().lower() for p in v.split(",") if p.strip()]
+        return v
+
+    def platform_list(self) -> list[str]:
+        from .riot.routing import PLATFORM_TO_REGION
+
+        if self.platforms == ["all"]:
+            return list(PLATFORM_TO_REGION)
+        return self.platforms or [self.platform]
 
     @field_validator("rate_limits", mode="before")
     @classmethod
