@@ -205,7 +205,7 @@ def tag_augments_cmd(
     (s.knowledge_dir / "augment_catalog.json").write_text(
         json.dumps(catalog, ensure_ascii=False, indent=1), encoding="utf-8"
     )
-    tags = tag_augments(catalog, s.knowledge_dir / "augment_tags.json")
+    tags = tag_augments(catalog, s.knowledge_dir / "augment_tags.json", traits=data.get("traits", []))
     typer.echo(f"海克斯 {len(catalog)} 个，已有标签 {len(tags)} 个")
 
 

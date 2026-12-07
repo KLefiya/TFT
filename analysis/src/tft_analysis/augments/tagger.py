@@ -31,7 +31,7 @@ SYSTEM_PROMPT = """你是云顶之弈（TFT）的规则分析助手。你会收�
 - 能归入 trait_bonus / completed_item / item_component / special_item / gold_now / gold_over_time /
   xp_now / free_rerolls / unit_grant 的就归入这些类别；纯战斗属性归 combat_stat；其余归 other。
 - 一个海克斯可以有多个效果。随机给的东西按期望数量填写。
-- trait_bonus 的 target 用描述中出现的羁绊 API 名（如果描述里只有显示名，就照抄显示名）。
+- trait_bonus 的 target 必须用羁绊 API 名（对照表随请求给出）；对照表里找不到的就照抄描述里的名字。
 - 效果复杂或者有条件触发时，降低 confidence。"""
 
 
@@ -54,11 +54,35 @@ def save_tags(tags: dict[str, AugmentTags], path: Path) -> None:
     )
 
 
-def tag_augments(catalog: list[dict], cache_path: Path, client: Any | None = None) -> dict[str, AugmentTags]:
+def normalize_traits(t: AugmentTags, traits: list[dict]) -> AugmentTags:
+    """把 trait_bonus 的 target 统一成 API 名（对局数据里的羁绊用的是 API 名）。"""
+    by_name = {}
+    for tr in traits:
+        by_name[tr["api_name"].lower()] = tr["api_name"]
+        if tr.get("name"):
+            by_name[tr["name"].lower()] = tr["api_name"]
+    effects = [
+        e.model_copy(update={"target": by_name.get(e.target.lower(), e.target)})
+        if e.kind == "trait_bonus" and e.target
+        else e
+        for e in t.effects
+    ]
+    return t.model_copy(update={"effects": effects})
+
+
+def tag_augments(
+    catalog: list[dict],
+    cache_path: Path,
+    client: Any | None = None,
+    traits: list[dict] | None = None,
+) -> dict[str, AugmentTags]:
     """给 catalog 里还没有标签的海克斯打标签，返回全部标签（含缓存）。
 
     client 可以注入（测试时用假的）；不传则创建默认的 Anthropic 客户端。
+    traits：静态数据里的羁绊列表（api_name、name），用来把显示名换成 API 名。
     """
+    traits = traits or []
+    trait_table = "\n".join(f"- {t['api_name']} = {t.get('name') or ''}" for t in traits)
     tags = load_tags(cache_path)
     todo = [a for a in catalog if a["api_name"] not in tags and a.get("desc")]
     if not todo:
@@ -75,7 +99,13 @@ def tag_augments(catalog: list[dict], cache_path: Path, client: Any | None = Non
             max_tokens=16000,
             system=SYSTEM_PROMPT,
             output_config={"effort": "low"},  # 信息抽取任务，低 effort 足够
-            messages=[{"role": "user", "content": f"请为以下海克斯打标签：\n{listing}"}],
+            messages=[
+                {
+                    "role": "user",
+                    "content": f"羁绊对照表（API 名 = 显示名）：\n{trait_table or '（无）'}\n\n"
+                    f"请为以下海克斯打标签：\n{listing}",
+                }
+            ],
             output_format=AugmentTagBatch,
         )
         if response.stop_reason != "end_turn" or response.parsed_output is None:
@@ -84,7 +114,7 @@ def tag_augments(catalog: list[dict], cache_path: Path, client: Any | None = Non
         wanted = {a["api_name"] for a in batch}
         for t in response.parsed_output.augments:
             if t.api_name in wanted:  # 只收我们问的，防止模型编出不存在的海克斯
-                tags[t.api_name] = t
+                tags[t.api_name] = normalize_traits(t, traits)
         save_tags(tags, cache_path)  # 每批都落盘，中断后不浪费已经花的钱
         log.info("已打标签 %d/%d", len(tags), len(catalog))
     return tags

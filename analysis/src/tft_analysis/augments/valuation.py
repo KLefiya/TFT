@@ -31,7 +31,23 @@ COMPONENT_ITEM_RATIO = 0.5  # 一个散件约等于半件成装
 SPECIAL_ITEM_RATIO = 1.5  # 神器 / 光明装备按 1.5 件成装计（假设，可在覆盖表里修正）
 DEFAULT_REMAINING_ROUNDS = 10
 UNITS_PER_TRAIT_TIER = 2  # 多数羁绊每 2 个单位升一档，所以 +1 羁绊单位约等于半档  # 持续收益默认按 10 回合计
-SHRINK_K = 100  # 阵容内斜率向全局斜率收缩的强度（相当于 100 个棋盘的先验）
+SHRINK_K = 100
+# 基础散件的 API 名多个赛季都没变过，直接写死
+COMPONENTS = {
+    f"TFT_Item_{n}"
+    for n in (
+        "BFSword",
+        "RecurveBow",
+        "NeedlesslyLargeRod",
+        "TearOfTheGoddess",
+        "ChainVest",
+        "NegatronCloak",
+        "GiantsBelt",
+        "SparringGloves",
+        "Spatula",
+        "FryingPan",
+    )
+}  # 阵容内斜率向全局斜率收缩的强度（相当于 100 个棋盘的先验）
 
 
 @dataclass
@@ -124,7 +140,8 @@ def estimate_values(boards: list[Board], comps: list[Archetype]) -> EffectValues
     v.per_level = min(0.0, _within_slope(level_rows)[0])
 
     def item_count(b: Board) -> float:
-        return float(sum(len(items) for *_, items in b.units))
+        # 散件按半件成装算（终局棋盘上偶尔会有没合成的散件挂在弈子身上）
+        return sum(COMPONENT_ITEM_RATIO if it in COMPONENTS else 1.0 for *_, items in b.units for it in items)
 
     item_rows = [(lab, item_count(b), float(b.placement)) for lab, b in data]
     v.per_item_global = min(0.0, _within_slope(item_rows)[0])

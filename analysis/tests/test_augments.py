@@ -151,3 +151,20 @@ def test_tagger_caches_and_filters(tmp_path):
     assert set(tags) == {"A"} and client.calls == 1
     tag_augments(catalog, tmp_path / "t.json", client=client)  # 第二次全部命中缓存
     assert client.calls == 1 and set(load_tags(tmp_path / "t.json")) == {"A"}
+
+
+def test_trait_display_names_normalized_to_api_names():
+    from tft_analysis.augments.tagger import normalize_traits
+
+    t = _tags("Crest_II", Effect(kind="trait_bonus", amount=1, target="Sorcerer"))
+    out = normalize_traits(t, [{"api_name": "TFT19_Sorcerer", "name": "Sorcerer"}])
+    assert out.effects[0].target == "TFT19_Sorcerer"
+
+
+def test_components_count_as_half_items():
+    boards = synthetic_boards(400)
+    for b in boards:  # 把一半装备换成散件：估出的单件价值应该变大（同样的名次差由更少的「成装当量」解释）
+        b.units[:] = [(u, s, r, ["TFT_Item_BFSword"] * len(it)) for u, s, r, it in b.units[:3]] + b.units[3:]
+    with_components = estimate_values(boards, COMPS).per_item_global
+    plain = estimate_values(synthetic_boards(400), COMPS).per_item_global
+    assert with_components < plain < 0
