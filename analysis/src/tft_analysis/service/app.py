@@ -20,7 +20,8 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from pydantic import ValidationError
 
 from ..analytics.knowledge import Knowledge
-from ..ranking.comp_ranker import RankStabilizer, score_comps
+from ..augments.ranker import comp_weights, prerank, rank_options
+from ..ranking.comp_ranker import CompScore, RankStabilizer, score_comps
 from ..state import GameState, Transition, parse_event, reduce
 from .workflow import Plan, plan_for
 
@@ -34,15 +35,43 @@ class GameSession:
         self.knowledge = knowledge
         self.stabilizer = RankStabilizer()
         self.recommendations: dict = {}
+        self.comp_scores: list[CompScore] = []
 
     def recompute(self, t: Transition, plan: Plan) -> dict:
         """按调度计划重算需要更新的模块；没被触发的模块沿用上一次的结果。"""
         if "reset" in plan.modules:
             self.stabilizer.reset()
             self.recommendations = {}
-        if self.knowledge and "comp_ranking" in plan.modules:
-            scores = score_comps(t.state, self.knowledge.comps, self.knowledge.rules, top_k=5)
-            self.recommendations["comps"] = [asdict(s) for s in self.stabilizer.update(scores)]
+        k = self.knowledge
+        if not k:
+            return self.recommendations
+        if "comp_ranking" in plan.modules:
+            self.comp_scores = self.stabilizer.update(score_comps(t.state, k.comps, k.rules, top_k=5))
+            self.recommendations["comps"] = [asdict(s) for s in self.comp_scores]
+        if k.effect_values and k.augment_tags:
+            weights = comp_weights(self.comp_scores)
+            # 阵容排序变了，海克斯价值也跟着变，所以预排序也要重算
+            if "augment_preranking" in plan.modules or "comp_ranking" in plan.modules:
+                columns = prerank(
+                    k.augment_catalog, k.augment_tags, weights, k.effect_values, k.augment_overrides
+                )
+                self.recommendations["augment_preranking"] = {
+                    col: [asdict(s) for s in scores] for col, scores in columns.items()
+                }
+            if t.state.augment_options and (
+                "augment_ranking" in plan.modules or "comp_ranking" in plan.modules
+            ):
+                ranked = rank_options(
+                    list(t.state.augment_options),
+                    k.augment_tags,
+                    weights,
+                    k.effect_values,
+                    k.augment_overrides,
+                    k.augment_names,
+                )
+                self.recommendations["augment_options"] = [asdict(s) for s in ranked]
+            elif not t.state.augment_options:
+                self.recommendations.pop("augment_options", None)
         return self.recommendations
 
     async def broadcast(self, message: dict) -> None:
