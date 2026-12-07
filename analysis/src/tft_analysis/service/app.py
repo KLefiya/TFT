@@ -36,7 +36,8 @@ class GameSession:
     def __init__(self, knowledge: Knowledge | None = None, explainer: Explainer | None = None) -> None:
         self.state = GameState()
         self.explainer = explainer
-        self.pending_evidence: dict | None = None  # 等 LLM 改写的证据（本次 update 里先放模板句）
+        # 等 LLM 改写的证据，连同产生它的状态版本（本次 update 里先放模板句）
+        self.pending_evidence: tuple[int, dict] | None = None
         self.background: set[asyncio.Task] = set()
         self.clients: set[WebSocket] = set()
         self.knowledge = knowledge
@@ -49,6 +50,7 @@ class GameSession:
         if "reset" in plan.modules:
             self.stabilizer.reset()
             self.recommendations = {}
+            self.pending_evidence = None
         k = self.knowledge
         if not k:
             return self.recommendations
@@ -82,17 +84,20 @@ class GameSession:
                     "text": templates.render(evidence),
                     "source": "template",
                 }
-                self.pending_evidence = evidence
+                self.pending_evidence = (t.state.version, evidence)
             elif not t.state.augment_options:
+                self.pending_evidence = None
                 self.recommendations.pop("augment_options", None)
                 self.recommendations.pop("augment_explanation", None)
         return self.recommendations
 
     def schedule_explanation(self, version: int) -> None:
         """后台让 LLM 改写模板句，不阻塞事件处理；完成后推一条 explanation 消息。"""
-        evidence, self.pending_evidence = self.pending_evidence, None
-        if not (self.explainer and evidence):
+        pending, self.pending_evidence = self.pending_evidence, None
+        # 只解释这次事件刚算出来的证据；旧证据对应的选项可能已经关掉了
+        if not (self.explainer and pending and pending[0] == version):
             return
+        evidence = pending[1]
         task = asyncio.create_task(self._explain(version, evidence))
         self.background.add(task)  # 保留引用，防止任务被垃圾回收
         task.add_done_callback(self.background.discard)

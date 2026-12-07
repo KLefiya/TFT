@@ -108,3 +108,18 @@ def test_service_sends_template_then_llm_explanation():
             "target": "augment_options",
             "text": "选装备包，预计名次提前 0.3 名。",
         }
+
+
+def test_validator_rejects_chinese_numerals():
+    ev = _evidence()
+    assert invented_numbers("推荐装备包，胜率提高百分之二十。", ev) == ["百", "二十"]
+    assert invented_numbers("推荐装备包，多一件成装，十分划算。", ev) == []
+
+
+def test_stale_evidence_not_explained_after_pick():
+    from tft_analysis.service.app import GameSession
+
+    s = GameSession(explainer=Explainer(FakeAsyncClient([])))
+    s.pending_evidence = (3, _evidence())  # 由版本 3 的棋盘更新产生，那次没有触发 LLM
+    s.schedule_explanation(5)  # 版本 5 是选完海克斯：不应再解释旧选项
+    assert not s.background and s.pending_evidence is None
