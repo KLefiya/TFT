@@ -86,7 +86,7 @@ uv run tft collect          # 正式采集；可以随时中断，再次运行�
 uv run tft collect-all      # 所有大区并行采集（各大区限额独立）
 ```
 
-生成推荐用的知识库：
+生成推荐用的知识库（在远程机器上一键跑完整流程见 [docs/remote-run.md](docs/remote-run.md)）：
 
 ```bash
 uv run tft static                                  # 下载版本静态数据（顺带写出装备合成表）
