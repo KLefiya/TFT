@@ -188,6 +188,51 @@ def build_knowledge_cmd(
         )
 
 
+@app.command()
+def evaluate(
+    min_tier: str | None = typer.Option(None, help="只用这个段位及以上玩家的棋盘"),
+    midgame_units: int = typer.Option(4, help="模拟中期棋盘时保留几张卡"),
+    out_dir: Path = typer.Option(Path("../data/eval")),
+) -> None:
+    """离线评估：阵容排序 vs 基线；有梯度表参照时再评估海克斯排序。结果写到 data/eval/。"""
+    import csv
+    from datetime import UTC, datetime
+
+    from .analytics.comps import latest_set, load_boards
+    from .analytics.evaluate import evaluate_augments_vs_reference, evaluate_comp_ranking
+    from .analytics.knowledge import Knowledge, units_per_cost
+    from .ranking.pool import ShopRules
+
+    s = Settings()
+    wh = Warehouse(s.db_path)
+    tiers = collector.tiers_at_or_above(min_tier) if min_tier else None
+    boards = load_boards(wh, tiers)
+    rules = ShopRules(units_per_cost=units_per_cost(wh, latest_set(wh)))
+    report: dict = {"comp_ranking": evaluate_comp_ranking(boards, rules, k=midgame_units)}
+
+    ref_path = s.knowledge_dir / "augment_reference.csv"  # 列：api_name,tier,source（人工抄的社区梯度表）
+    if ref_path.exists() and (s.knowledge_dir / "comps.json").exists():
+        k = Knowledge.load(s.knowledge_dir)
+        with ref_path.open(encoding="utf-8") as f:
+            ref = {r["api_name"]: r["tier"] for r in csv.DictReader(f)}
+        if k.effect_values and k.augment_tags:
+            report["augments_vs_reference"] = evaluate_augments_vs_reference(
+                k.augment_tags, k.effect_values, ref, k.augment_overrides
+            )
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out = out_dir / f"eval_{datetime.now(UTC):%Y%m%d_%H%M%S}.json"
+    out.write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
+    setup = report["comp_ranking"]["setup"]
+    typer.echo(f"训练 {setup['train_boards']} / 测试 {setup['test_boards']} 个棋盘，阵容 {setup['comps']} 个")
+    typer.echo(f"学到的系数：{setup['tuned_weights']}")
+    for name, m in report["comp_ranking"]["rankers"].items():
+        typer.echo(f"  {name:<13} R@1 {m['recall_at_1']:.3f}  R@3 {m['recall_at_3']:.3f}  MRR {m['mrr']:.3f}")
+    if "augments_vs_reference" in report:
+        typer.echo(f"海克斯 vs 梯度表：{report['augments_vs_reference']}")
+    typer.echo(f"已保存 {out}")
+
+
 @app.command("tag-augments")
 def tag_augments_cmd(
     static_file: Path = typer.Argument(
