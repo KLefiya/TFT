@@ -39,3 +39,16 @@ def test_service_pushes_comp_recommendations():
         # 只改金币：阵容排序不重算，但推荐包沿用上一次的结果
         ws.send_text('{"type": "gold_changed", "gold": 10}')
         assert ws.receive_json()["recommendations"]["comps"] == comps
+
+
+def test_service_pushes_item_plan():
+    from synthetic import make_warehouse
+
+    from tft_analysis.analytics.knowledge import build_knowledge
+
+    client = TestClient(create_app(knowledge=build_knowledge(make_warehouse())))
+    with client.websocket_connect("/ws") as ws:
+        ws.receive_json()
+        ws.send_text('{"type": "board_updated", "board": [{"character_id": "M1", "star": 2}]}')
+        items = ws.receive_json()["recommendations"]["items"]
+        assert {"comp_id", "actions", "targets"} <= items.keys()
