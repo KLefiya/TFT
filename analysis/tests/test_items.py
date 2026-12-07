@@ -42,6 +42,14 @@ def test_item_stats_find_best_in_slot():
     assert stats_from_json(stats_to_json(stats)) == stats
 
 
+def test_core_unit_missing_from_all_boards():
+    boards = [b for b in _boards(60)]
+    for b in boards:  # M6 从没出场：不应除以 0
+        b.units[:] = [u for u in b.units if u[0] != "M6"]
+    stats = item_stats(boards, COMPS)
+    assert "M6" not in {c.character_id for c in stats[0]}
+
+
 def test_plan_prefers_best_item_and_respects_components():
     stats = item_stats(_boards(), COMPS)
     comps = [CompScore(0, "法师", 3.0, 0.8, 0)]

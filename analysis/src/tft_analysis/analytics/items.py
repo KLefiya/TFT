@@ -58,8 +58,9 @@ def item_stats(boards: list[Board], comps: list[Archetype]) -> dict[int, list[Ca
                 for it in set(items) - COMPONENTS:  # 散件不推荐，只统计成装
                     with_item[(cid, it)].append(b.placement)
 
-        core = {u.character_id for u in comp.core_units}
-        carriers = sorted(core, key=lambda c: -item_count[c] / max(appearances[c], 1))[:MAX_CARRIERS]
+        # 归类按相似度，不要求每张核心卡都在场，所以只看实际出场过的核心卡
+        core = {u.character_id for u in comp.core_units if appearances[u.character_id]}
+        carriers = sorted(core, key=lambda c: -item_count[c] / appearances[c])[:MAX_CARRIERS]
         result = []
         for cid in carriers:
             stats = []
