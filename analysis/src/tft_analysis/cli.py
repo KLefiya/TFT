@@ -255,7 +255,10 @@ def send_replay(
                     await asyncio.sleep(max(0.0, (ev.ts - prev_ts) / speed))
                 prev_ts = ev.ts or prev_ts
                 await ws.send(ev.model_dump_json())
-                reply = json.loads(await ws.recv())  # 每个事件一条回复，等它回来再发下一条
+                # 每个事件一条回复（update/ack/error），等它回来再发下一条；
+                # 中间可能夹着服务端主动推的 explanation，跳过
+                while (reply := json.loads(await ws.recv()))["type"] not in ("update", "ack", "error"):
+                    pass
                 if reply["type"] == "error":
                     typer.echo(f"服务拒绝事件 {ev.type}：{reply['detail']}", err=True)
         typer.echo(f"已发送 {len(events)} 个事件")

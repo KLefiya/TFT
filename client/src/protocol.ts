@@ -34,7 +34,11 @@ export type GameEvent = Base &
     | { type: "match_ended"; placement: number }
   );
 
-/** 服务端推回来的消息：每个事件恰好对应一条 update / ack / error。 */
+/**
+ * 服务端推回来的消息：每个事件恰好对应一条 update / ack / error。
+ * explanation 是服务端主动推的（LLM 改写好的推荐理由），不算事件回复；
+ * state_version 和当前状态不一致时说明已经过时，忽略即可。
+ */
 export type ServerMessage =
   | { type: "snapshot"; state: GameState }
   | {
@@ -44,6 +48,7 @@ export type ServerMessage =
       plan: { state_version: number; modules: string[]; needs_llm: boolean };
       recommendations: unknown | null; // 第 1 阶段后续 PR 定义推荐包结构
     }
+  | { type: "explanation"; state_version: number; target: "augment_options"; text: string }
   | { type: "ack"; version: number }
   | { type: "error"; detail: unknown };
 
