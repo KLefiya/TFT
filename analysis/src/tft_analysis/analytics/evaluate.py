@@ -86,11 +86,11 @@ def _ranks(
     library: list[Archetype],
     boards: list[Board],
     rules: ShopRules,
-    weights: RankerWeights | None,
+    weights: RankerWeights | str | None,
     k: int,
     level: int,
 ) -> list[int | None]:
-    """weights=None 表示只按版本强度排。测试棋盘不像任何已知阵容时不计入。"""
+    """weights=None 只按版本强度排；"overlap" 只按重合度排。测试棋盘不像任何已知阵容时不计入。"""
     by_strength = [c.comp_id for c in sorted(library, key=lambda c: c.shrunk_avg_placement)]
     out = []
     for b, truth in zip(boards, assign_comps(boards, library), strict=True):
@@ -99,7 +99,11 @@ def _ranks(
         if weights is None:
             out.append(_rank_of(truth, by_strength))
             continue
-        scores = score_comps(midgame_state(b, k, level), library, rules, weights, top_k=len(library))
+        state = midgame_state(b, k, level)
+        if weights == "overlap":
+            scores = sorted(score_comps(state, library, rules, top_k=len(library)), key=lambda s: -s.overlap)
+        else:
+            scores = score_comps(state, library, rules, weights, top_k=len(library))
         out.append(_rank_of(truth, [s.comp_id for s in scores]))
     return out
 
@@ -129,17 +133,19 @@ def evaluate_comp_ranking(
     train, test = split_by_match(boards, test_fraction)
     if not train or not test:
         raise ValueError("对局太少，无法划分训练集和测试集")
-    library: list[Archetype] = summarize(
-        train, merge_similar_clusters(train, cluster_boards(train, **cluster_kw))
-    )
-    # 调参只能用训练集：再从训练集里切出一块验证集，测试集全程不碰
-    _, valid = split_by_match(train, 0.25, salt="valid")
-    tuned = tune_weights(library, valid, rules, k, level)
-    rankers = {
+
+    def build(bs: list[Board]) -> list[Archetype]:
+        return summarize(bs, merge_similar_clusters(bs, cluster_boards(bs, **cluster_kw)))
+
+    # 调参只能用训练集：再切出一块验证集，阵容库只用剩下的部分建，测试集全程不碰
+    fit, valid = split_by_match(train, 0.25, salt="valid")
+    tuned = tune_weights(build(fit), valid, rules, k, level)
+    library = build(train)  # 系数选好后，用完整训练集重建阵容库做最终测试
+    rankers: dict[str, RankerWeights | str | None] = {
         "full_default": RankerWeights(),
         "full_tuned": tuned,
         "strength": None,
-        "overlap": RankerWeights(overlap_penalty=100.0, gold_penalty_per_100=0.0),
+        "overlap": "overlap",
     }
     return {
         "setup": {
