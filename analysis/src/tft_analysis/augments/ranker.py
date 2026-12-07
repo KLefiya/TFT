@@ -26,6 +26,7 @@ from .valuation import (
     REROLL_GOLD,
     SPECIAL_ITEM_RATIO,
     UNITS_PER_TRAIT_TIER,
+    XP_PER_LEVEL_MIDGAME,
     EffectValues,
 )
 
@@ -47,7 +48,7 @@ def effect_value(e: Effect, comp_id: int | None, v: EffectValues) -> float:
         case "gold_over_time":
             return v.per_gold * e.amount * (e.rounds or DEFAULT_REMAINING_ROUNDS)
         case "xp_now":
-            return v.per_level * e.amount / 36
+            return v.per_level * e.amount / XP_PER_LEVEL_MIDGAME
         case "free_rerolls":
             return v.per_gold * e.amount * REROLL_GOLD
         case "unit_grant":
