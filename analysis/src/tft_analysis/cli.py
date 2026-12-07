@@ -110,6 +110,46 @@ def collect(
     fetch(limit=fetch_limit)
 
 
+@app.command("collect-all")
+def collect_all(
+    platforms: str | None = typer.Option(
+        None, help="逗号分隔的服务器，如 euw1,na1,kr；all = 全部。默认读 TFT_PLATFORMS"
+    ),
+    max_players: int | None = typer.Option(None, help="每个服最多处理多少名玩家"),
+    fetch_limit: int = typer.Option(1000, help="每个大区本次最多拉多少局"),
+) -> None:
+    """多服并行采集：各服同时拉天梯和对局 ID，四个大区同时拉对局详情。"""
+    from .riot.rate_limiter import MultiWindowRateLimiter
+
+    s = Settings() if platforms is None else Settings(platforms=platforms)
+    names = s.platform_list()
+    key = s.require_api_key()
+
+    async def run() -> None:
+        wh = Warehouse(s.db_path)
+        shared: dict[str, MultiWindowRateLimiter] = {}
+        clients = [RiotClient(key, p, rate_limits=s.rate_limits, limiters=shared) for p in names]
+        try:
+            results = await collector.collect_platforms(
+                clients,
+                wh,
+                min_tier=s.min_tier,
+                diamond_fallback_min_players=s.diamond_fallback_min_players,
+                matches_per_player=s.matches_per_player,
+                max_players=max_players,
+                fetch_limit=fetch_limit,
+                ranked_queue_id=s.ranked_queue_id,
+            )
+        finally:
+            for c in clients:
+                await c.__aexit__()
+        for region, r in results.items():
+            typer.echo(f"{region}: 入库 {r.stored}，跳过 {r.skipped}，失败 {r.failed}")
+
+    typer.echo(f"服务器：{names}")
+    asyncio.run(run())
+
+
 @app.command()
 def summary() -> None:
     """打印数据库概况。"""
@@ -122,6 +162,30 @@ def export_parquet(out_dir: Path = typer.Option(Path("../data/parquet"))) -> Non
     """把分析表导出为 Parquet 文件。"""
     for p in Warehouse(Settings().db_path).export_parquet(out_dir):
         typer.echo(p)
+
+
+@app.command("build-knowledge")
+def build_knowledge_cmd(
+    min_tier: str | None = typer.Option(
+        None, help="只用这个段位及以上玩家的棋盘；默认用全部（含同局对手，他们段位相近）"
+    ),
+    min_cluster_size: int | None = typer.Option(None, help="一个阵容至少多少个棋盘"),
+    patch: str | None = typer.Option(None, help="只用某个版本的对局，如 19.2（默认：最新赛季全部）"),
+) -> None:
+    """离线生成版本知识库：阵容聚类 + 卡池信息，输出到 data/knowledge/。"""
+    from .analytics.knowledge import build_knowledge
+
+    s = Settings()
+    tiers = collector.tiers_at_or_above(min_tier) if min_tier else None
+    k = build_knowledge(Warehouse(s.db_path), tiers, patch, min_cluster_size=min_cluster_size)
+    k.save(s.knowledge_dir)
+    typer.echo(f"阵容 {len(k.comps)} 个，已保存到 {s.knowledge_dir}")
+    for a in k.comps[:15]:
+        core = ", ".join(u.character_id for u in a.core_units[:6])
+        typer.echo(
+            f"#{a.comp_id:<2} {a.name:<28} n={a.n:<5} 均名次 {a.avg_placement:.2f}"
+            f"（收缩 {a.shrunk_avg_placement:.2f}） 前四 {a.top4_rate:.0%}  核心：{core}"
+        )
 
 
 @app.command()

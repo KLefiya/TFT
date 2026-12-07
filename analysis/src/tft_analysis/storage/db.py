@@ -78,18 +78,29 @@ class Warehouse:
         return len(players)
 
     def players_to_crawl(
-        self, tiers: list[str], limit: int | None = None
+        self, tiers: list[str], limit: int | None = None, platform: str | None = None
     ) -> list[tuple[str, datetime | None]]:
         """最久没有拉过对局的玩家排在前面，这样中断后续跑也是公平轮转。"""
         placeholders = ",".join("?" for _ in tiers)
+        params: list = list(tiers)
+        platform_filter = ""
+        if platform:
+            platform_filter = "AND platform = ?"
+            params.append(platform)
         sql = f"""
             SELECT puuid, last_crawled_at FROM players
-            WHERE tier IN ({placeholders})
+            WHERE tier IN ({placeholders}) {platform_filter}
             ORDER BY last_crawled_at NULLS FIRST, league_points DESC
         """
         if limit:
             sql += f" LIMIT {int(limit)}"
-        return self.con.execute(sql, tiers).fetchall()
+        return self.con.execute(sql, params).fetchall()
+
+    def apex_player_count(self, platform: str | None = None) -> int:
+        sql = "SELECT count(*) FROM players WHERE tier IN ('CHALLENGER', 'GRANDMASTER', 'MASTER')"
+        if platform:
+            return self.con.execute(sql + " AND platform = ?", [platform]).fetchone()[0]
+        return self.con.execute(sql).fetchone()[0]
 
     def mark_player_crawled(self, puuid: str, when: datetime | None = None) -> None:
         self.con.execute("UPDATE players SET last_crawled_at = ? WHERE puuid = ?", [when or _now(), puuid])
@@ -109,12 +120,16 @@ class Warehouse:
         )
         return self.count("match_queue") - before
 
-    def pending_matches(self, limit: int, max_attempts: int = 3) -> list[tuple[str, str]]:
+    def pending_matches(
+        self, limit: int, max_attempts: int = 3, region: str | None = None
+    ) -> list[tuple[str, str]]:
+        region_filter = "AND region = ?" if region else ""
+        params = [max_attempts] + ([region] if region else []) + [limit]
         return self.con.execute(
             "SELECT match_id, region FROM match_queue "
-            "WHERE status IN ('pending', 'failed') AND attempts < ? "
+            f"WHERE status IN ('pending', 'failed') AND attempts < ? {region_filter} "
             "ORDER BY discovered_at LIMIT ?",
-            [max_attempts, limit],
+            params,
         ).fetchall()
 
     def mark_match(self, match_id: str, status: str, error: str | None = None) -> None:
@@ -153,14 +168,20 @@ class Warehouse:
             raise
 
     def _insert_dicts(self, table: str, items: list[dict]) -> None:
+        """一条 INSERT 写入多行。
+
+        DuckDB 的 executemany 是逐行执行的，一局对局有约 80 个弈子行，逐行插入很慢；
+        拼成一条多行 VALUES 语句（参数仍然用 ? 绑定，不拼接字符串值）快几十倍。
+        """
         if not items:
             return
         cols = list(items[0].keys())
+        row = "(" + ", ".join("?" for _ in cols) + ")"
         sql = (
-            f"INSERT INTO {table} ({', '.join(cols)}) VALUES ({', '.join('?' for _ in cols)}) "
+            f"INSERT INTO {table} ({', '.join(cols)}) VALUES {', '.join(row for _ in items)} "
             "ON CONFLICT DO NOTHING"
         )
-        self.con.executemany(sql, [[it[c] for c in cols] for it in items])
+        self.con.execute(sql, [it[c] for it in items for c in cols])
 
     # ---------- 杂项 ----------
 

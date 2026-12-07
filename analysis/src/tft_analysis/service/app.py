@@ -14,20 +14,36 @@ from __future__ import annotations
 
 import logging
 from dataclasses import asdict
+from pathlib import Path
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from pydantic import ValidationError
 
-from ..state import GameState, parse_event, reduce
-from .workflow import plan_for
+from ..analytics.knowledge import Knowledge
+from ..ranking.comp_ranker import RankStabilizer, score_comps
+from ..state import GameState, Transition, parse_event, reduce
+from .workflow import Plan, plan_for
 
 log = logging.getLogger(__name__)
 
 
 class GameSession:
-    def __init__(self) -> None:
+    def __init__(self, knowledge: Knowledge | None = None) -> None:
         self.state = GameState()
         self.clients: set[WebSocket] = set()
+        self.knowledge = knowledge
+        self.stabilizer = RankStabilizer()
+        self.recommendations: dict = {}
+
+    def recompute(self, t: Transition, plan: Plan) -> dict:
+        """按调度计划重算需要更新的模块；没被触发的模块沿用上一次的结果。"""
+        if "reset" in plan.modules:
+            self.stabilizer.reset()
+            self.recommendations = {}
+        if self.knowledge and "comp_ranking" in plan.modules:
+            scores = score_comps(t.state, self.knowledge.comps, self.knowledge.rules, top_k=5)
+            self.recommendations["comps"] = [asdict(s) for s in self.stabilizer.update(scores)]
+        return self.recommendations
 
     async def broadcast(self, message: dict) -> None:
         dead = []
@@ -40,9 +56,12 @@ class GameSession:
             self.clients.discard(ws)
 
 
-def create_app() -> FastAPI:
+def create_app(knowledge: Knowledge | None = None, knowledge_dir: Path | None = None) -> FastAPI:
+    if knowledge is None and knowledge_dir and (knowledge_dir / "comps.json").exists():
+        knowledge = Knowledge.load(knowledge_dir)
+        log.info("已加载知识库：%d 个阵容", len(knowledge.comps))
     app = FastAPI(title="TFT 决策助手分析服务", version="0.1.0")
-    session = GameSession()
+    session = GameSession(knowledge)
     app.state.session = session
 
     @app.get("/health")
@@ -81,8 +100,7 @@ def create_app() -> FastAPI:
                         "state": t.state.model_dump(mode="json"),
                         "changes": sorted(t.changes),
                         "plan": asdict(plan),
-                        # 第 1 阶段后续 PR 会在这里填入阵容 / 海克斯推荐包
-                        "recommendations": None,
+                        "recommendations": session.recompute(t, plan),
                     }
                 )
         except WebSocketDisconnect:
@@ -93,4 +111,10 @@ def create_app() -> FastAPI:
     return app
 
 
-app = create_app()
+def _default_app() -> FastAPI:
+    from ..config import Settings
+
+    return create_app(knowledge_dir=Settings().knowledge_dir)
+
+
+app = _default_app()

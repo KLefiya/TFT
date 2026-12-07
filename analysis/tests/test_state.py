@@ -74,3 +74,9 @@ def test_workflow_plan(sample_game_path):
     assert plans["augment_options_shown"].needs_llm
     assert "economy" in plans["gold_changed"].modules
     assert not plans["gold_changed"].needs_llm
+
+
+def test_match_start_without_id_still_resets():
+    s = GameState(match_id=None, in_match=False, version=3)
+    t = reduce(s, parse_event({"type": "match_started"}))
+    assert "reset" in plan_for(t).modules

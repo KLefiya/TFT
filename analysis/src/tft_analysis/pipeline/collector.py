@@ -93,7 +93,9 @@ async def refresh_players(
     return PlayerRefreshResult(len(apex), len(diamond), fallback)
 
 
-def discovery_tiers(wh: Warehouse, min_tier: str, diamond_fallback_min_players: int) -> list[str]:
+def discovery_tiers(
+    wh: Warehouse, min_tier: str, diamond_fallback_min_players: int, platform: str | None = None
+) -> list[str]:
     """第 2 步该拉哪些段位的玩家。
 
     和第 1 步用同一个判断：大师+ 人数低于阈值时自动包含钻石。
@@ -101,10 +103,7 @@ def discovery_tiers(wh: Warehouse, min_tier: str, diamond_fallback_min_players: 
     """
     tiers = tiers_at_or_above(min_tier)
     if "DIAMOND" not in tiers:
-        apex = wh.con.execute(
-            "SELECT count(*) FROM players WHERE tier IN ('CHALLENGER', 'GRANDMASTER', 'MASTER')"
-        ).fetchone()[0]
-        if apex < diamond_fallback_min_players:
+        if wh.apex_player_count(platform) < diamond_fallback_min_players:
             tiers = tiers_at_or_above("DIAMOND")
     return tiers
 
@@ -131,7 +130,7 @@ async def discover_matches(
       如果翻到 matches_per_player 上限还没拉完（极少见，比如停采了很久），记录警告、
       不推进水位线：已拉到的 ID 照样入队（队列会去重），下次从同一水位线重试。
     """
-    players = wh.players_to_crawl(tiers, max_players)
+    players = wh.players_to_crawl(tiers, max_players, platform=client.platform)
     cutoff = datetime.now(UTC)
     default_since = cutoff - timedelta(days=lookback_days)
     sem = asyncio.Semaphore(concurrency)
@@ -186,7 +185,7 @@ async def fetch_matches(
     concurrency: int = 8,
 ) -> FetchResult:
     """第 3 步：拉队列里待处理的对局详情，展开后入库。"""
-    pending = wh.pending_matches(limit)
+    pending = wh.pending_matches(limit, region=client.region)
     sem = asyncio.Semaphore(concurrency)
     result = FetchResult()
 
@@ -222,3 +221,48 @@ async def fetch_matches(
         if result.stored % 100 == 0:
             log.info("已入库 %d 局", result.stored)
     return result
+
+
+async def collect_platforms(
+    clients: list[RiotClient],
+    wh: Warehouse,
+    *,
+    min_tier: str = "MASTER",
+    diamond_fallback_min_players: int = 300,
+    matches_per_player: int = 200,
+    max_players: int | None = None,
+    fetch_limit: int = 1000,
+    ranked_queue_id: int = 1100,
+) -> dict[str, FetchResult]:
+    """多个服同时采集。
+
+    为什么能更快：Riot 的限额是按「路由主机」分别计数的。na1、euw1、kr 的天梯接口各有一份额度，
+    americas、europe、asia、sea 四个大区的对局接口也各有一份。串行采集只用到其中一份，
+    并行就能同时用满四个大区的额度，对局详情的吞吐大约是单服的 4 倍。
+    注意同一大区的几个服（如 euw1、eun1）共用一个对局主机，所以 clients 必须共享限流器。
+
+    第 1、2 步按服并行；第 3 步按大区并行（同一大区只跑一个，避免重复拉同一批对局）。
+    DuckDB 连接本身不支持并发写，但这里所有写操作都发生在同一个事件循环线程里、
+    两次 await 之间不会交错执行一条 SQL，所以是安全的。
+    """
+
+    async def players_and_ids(c: RiotClient) -> None:
+        await refresh_players(
+            c, wh, min_tier=min_tier, diamond_fallback_min_players=diamond_fallback_min_players
+        )
+        tiers = discovery_tiers(wh, min_tier, diamond_fallback_min_players, platform=c.platform)
+        n = await discover_matches(
+            c, wh, tiers=tiers, matches_per_player=matches_per_player, max_players=max_players
+        )
+        log.info("%s：新发现对局 %d 局", c.platform, n)
+
+    await asyncio.gather(*(players_and_ids(c) for c in clients))
+
+    by_region = {c.region: c for c in clients}
+    results = await asyncio.gather(
+        *(
+            fetch_matches(c, wh, limit=fetch_limit, ranked_queue_id=ranked_queue_id)
+            for c in by_region.values()
+        )
+    )
+    return dict(zip(by_region, results, strict=True))

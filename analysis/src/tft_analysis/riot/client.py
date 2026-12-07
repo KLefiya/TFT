@@ -38,11 +38,14 @@ class RiotClient:
         max_retries: int = 5,
         transport: httpx.AsyncBaseTransport | None = None,
         backoff_base: float = 1.0,
+        limiters: dict[str, MultiWindowRateLimiter] | None = None,
     ) -> None:
         self.platform = platform.lower()
         self.region = region_for(self.platform)
         self._limits = rate_limits
-        self._limiters: dict[str, MultiWindowRateLimiter] = {}
+        # 多个服同时采集时要共用同一份限流器：euw1 和 eun1 的对局都打到 europe 主机，
+        # 如果各算各的，加起来就会超限。传入同一个 dict 即可共享。
+        self._limiters: dict[str, MultiWindowRateLimiter] = limiters if limiters is not None else {}
         self._max_retries = max_retries
         self._backoff_base = backoff_base
         # Key 放在请求头里而不是 URL 参数里：URL 容易出现在日志和报错信息中。
