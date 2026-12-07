@@ -17,7 +17,8 @@ uv run tft collect-all --platforms "$PLATFORMS" --fetch-limit "$FETCH_LIMIT"
 uv run tft summary
 
 echo "== 2/6 静态数据 + 装备合成表"
-STATIC=$(uv run tft static | tail -1 | cut -d'（' -f1) || STATIC=""
+uv run tft static || echo "静态数据下载失败（CommunityDragon 可能还没更新新赛季），继续"
+STATIC=$(ls -t ../data/static/set*_en_us.json 2>/dev/null | head -1 || true)
 
 echo "== 3/6 知识库（阵容聚类、效果估值、装备统计）"
 uv run tft build-knowledge
