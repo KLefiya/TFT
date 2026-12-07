@@ -28,6 +28,9 @@ class Settings(BaseSettings):
     rate_limits: Annotated[list[tuple[int, float]], NoDecode] = Field(default=[(20, 1.0), (100, 120.0)])
     db_path: Path = Path("../data/tft.duckdb")
     knowledge_dir: Path = Path("../data/knowledge")  # 版本知识库（tft build-knowledge 生成）
+    # 推荐理由：开启时用 Claude 改写模板句（需要 ant auth login 或 ANTHROPIC_API_KEY）
+    llm_explanations: bool = True
+    explain_model: str = "claude-opus-5-5"
 
     # 采集参数
     min_tier: str = "MASTER"  # 默认只采大师及以上

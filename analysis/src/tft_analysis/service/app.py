@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from dataclasses import asdict
 from pathlib import Path
@@ -21,6 +22,9 @@ from pydantic import ValidationError
 
 from ..analytics.knowledge import Knowledge
 from ..augments.ranker import comp_weights, prerank, rank_options
+from ..explain import templates
+from ..explain.evidence import augment_options_evidence
+from ..explain.explainer import Explainer
 from ..ranking.comp_ranker import CompScore, RankStabilizer, score_comps
 from ..state import GameState, Transition, parse_event, reduce
 from .workflow import Plan, plan_for
@@ -29,8 +33,11 @@ log = logging.getLogger(__name__)
 
 
 class GameSession:
-    def __init__(self, knowledge: Knowledge | None = None) -> None:
+    def __init__(self, knowledge: Knowledge | None = None, explainer: Explainer | None = None) -> None:
         self.state = GameState()
+        self.explainer = explainer
+        self.pending_evidence: dict | None = None  # 等 LLM 改写的证据（本次 update 里先放模板句）
+        self.background: set[asyncio.Task] = set()
         self.clients: set[WebSocket] = set()
         self.knowledge = knowledge
         self.stabilizer = RankStabilizer()
@@ -70,9 +77,39 @@ class GameSession:
                     k.augment_names,
                 )
                 self.recommendations["augment_options"] = [asdict(s) for s in ranked]
+                evidence = augment_options_evidence(ranked, self.comp_scores)
+                self.recommendations["augment_explanation"] = {
+                    "text": templates.render(evidence),
+                    "source": "template",
+                }
+                self.pending_evidence = evidence
             elif not t.state.augment_options:
                 self.recommendations.pop("augment_options", None)
+                self.recommendations.pop("augment_explanation", None)
         return self.recommendations
+
+    def schedule_explanation(self, version: int) -> None:
+        """后台让 LLM 改写模板句，不阻塞事件处理；完成后推一条 explanation 消息。"""
+        evidence, self.pending_evidence = self.pending_evidence, None
+        if not (self.explainer and evidence):
+            return
+        task = asyncio.create_task(self._explain(version, evidence))
+        self.background.add(task)  # 保留引用，防止任务被垃圾回收
+        task.add_done_callback(self.background.discard)
+
+    async def _explain(self, version: int, evidence: dict) -> None:
+        exp = await self.explainer.explain(evidence)
+        if exp.source != "llm" or self.state.version != version:
+            return  # 模板句已经发过；状态已变则这句话过时了，丢掉
+        self.recommendations["augment_explanation"] = {"text": exp.text, "source": "llm"}
+        await self.broadcast(
+            {
+                "type": "explanation",
+                "state_version": version,
+                "target": "augment_options",
+                "text": exp.text,
+            }
+        )
 
     async def broadcast(self, message: dict) -> None:
         dead = []
@@ -85,12 +122,16 @@ class GameSession:
             self.clients.discard(ws)
 
 
-def create_app(knowledge: Knowledge | None = None, knowledge_dir: Path | None = None) -> FastAPI:
+def create_app(
+    knowledge: Knowledge | None = None,
+    knowledge_dir: Path | None = None,
+    explainer: Explainer | None = None,
+) -> FastAPI:
     if knowledge is None and knowledge_dir and (knowledge_dir / "comps.json").exists():
         knowledge = Knowledge.load(knowledge_dir)
         log.info("已加载知识库：%d 个阵容", len(knowledge.comps))
     app = FastAPI(title="TFT 决策助手分析服务", version="0.1.0")
-    session = GameSession(knowledge)
+    session = GameSession(knowledge, explainer)
     app.state.session = session
 
     @app.get("/health")
@@ -132,6 +173,8 @@ def create_app(knowledge: Knowledge | None = None, knowledge_dir: Path | None = 
                         "recommendations": session.recompute(t, plan),
                     }
                 )
+                if plan.needs_llm:
+                    session.schedule_explanation(t.state.version)
         except WebSocketDisconnect:
             pass
         finally:
@@ -143,7 +186,16 @@ def create_app(knowledge: Knowledge | None = None, knowledge_dir: Path | None = 
 def _default_app() -> FastAPI:
     from ..config import Settings
 
-    return create_app(knowledge_dir=Settings().knowledge_dir)
+    s = Settings()
+    explainer = None
+    if s.llm_explanations:
+        try:
+            import anthropic
+
+            explainer = Explainer(anthropic.AsyncAnthropic(), model=s.explain_model)
+        except Exception as exc:  # 没有凭据也能用，只是理由一直是模板句
+            log.info("LLM 解释未启用（%s），使用模板句", exc)
+    return create_app(knowledge_dir=s.knowledge_dir, explainer=explainer)
 
 
 app = _default_app()
