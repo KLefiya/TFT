@@ -188,6 +188,27 @@ def build_knowledge_cmd(
         )
 
 
+@app.command("tag-augments")
+def tag_augments_cmd(
+    static_file: Path = typer.Argument(
+        ..., help="tft static 生成的静态数据文件，如 ../data/static/set19_en_us.json"
+    ),
+) -> None:
+    """用 Claude 给海克斯打效果标签（只处理还没标签的；需要 ant auth login 或 ANTHROPIC_API_KEY）。"""
+    from .augments.ranker import augment_tier
+    from .augments.tagger import tag_augments
+
+    s = Settings()
+    data = json.loads(static_file.read_text(encoding="utf-8"))
+    catalog = [{**a, "tier": augment_tier(a["api_name"])} for a in data["augments"]]
+    s.knowledge_dir.mkdir(parents=True, exist_ok=True)
+    (s.knowledge_dir / "augment_catalog.json").write_text(
+        json.dumps(catalog, ensure_ascii=False, indent=1), encoding="utf-8"
+    )
+    tags = tag_augments(catalog, s.knowledge_dir / "augment_tags.json", traits=data.get("traits", []))
+    typer.echo(f"海克斯 {len(catalog)} 个，已有标签 {len(tags)} 个")
+
+
 @app.command()
 def static(out_dir: Path = typer.Option(Path("../data/static")), locale: str = "en_us") -> None:
     """下载并精简当前版本的静态数据（CommunityDragon）。"""

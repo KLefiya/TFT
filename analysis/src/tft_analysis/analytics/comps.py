@@ -44,7 +44,8 @@ class Board:
     placement: int
     level: int | None
     units: list[tuple[str, int, int | None, list[str]]]  # (character_id, star, rarity, items)
-    traits: dict[str, float]  # 羁绊名 -> 激活程度（tier_current / tier_total）
+    traits: dict[str, float]  # 羁绊名 -> 激活程度（tier_current / tier_total），用于聚类
+    trait_tiers: dict[str, int] = field(default_factory=dict)  # 羁绊名 -> 当前激活档位，用于定价
 
 
 @dataclass
@@ -113,8 +114,10 @@ def load_boards(
         "SELECT match_id, puuid, name, tier_current, tier_total FROM traits WHERE tier_current > 0"
     ).fetchall()
     traits: dict[tuple[str, str], dict[str, float]] = defaultdict(dict)
+    tiers: dict[tuple[str, str], dict[str, int]] = defaultdict(dict)
     for mid, puuid, name, cur, total in trait_rows:
         traits[(mid, puuid)][name] = cur / total if total else 1.0
+        tiers[(mid, puuid)][name] = cur
     return [
         Board(
             match_id=mid,
@@ -123,6 +126,7 @@ def load_boards(
             level=level,
             units=[(u["c"], u["s"] or 1, u["r"], list(u["i"] or [])) for u in units],
             traits=traits.get((mid, puuid), {}),
+            trait_tiers=tiers.get((mid, puuid), {}),
         )
         for mid, puuid, placement, level, units in rows
     ]
