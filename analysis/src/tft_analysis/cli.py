@@ -256,10 +256,16 @@ def tag_augments_cmd(
 
 @app.command()
 def static(out_dir: Path = typer.Option(Path("../data/static")), locale: str = "en_us") -> None:
-    """下载并精简当前版本的静态数据（CommunityDragon）。"""
+    """下载并精简当前版本的静态数据（CommunityDragon），并把装备合成表写进知识库。"""
+    from .analytics.items import recipes_from_static
     from .static_data.cdragon import download
 
-    typer.echo(download(out_dir, locale=locale))
+    path = download(out_dir, locale=locale)
+    recipes = recipes_from_static(json.loads(path.read_text(encoding="utf-8")))
+    s = Settings()
+    s.knowledge_dir.mkdir(parents=True, exist_ok=True)
+    (s.knowledge_dir / "item_recipes.json").write_text(json.dumps(recipes, indent=1), encoding="utf-8")
+    typer.echo(f"{path}（合成表 {len(recipes)} 件）")
 
 
 @app.command()

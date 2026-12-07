@@ -31,6 +31,8 @@ from .comps import (
     save_library,
     summarize,
 )
+from .items import CarrierItems, stats_from_json, stats_to_json
+from .items import item_stats as compute_item_stats
 
 
 @dataclass
@@ -41,6 +43,8 @@ class Knowledge:
     augment_catalog: list[dict] = field(default_factory=list)
     augment_tags: dict[str, AugmentTags] = field(default_factory=dict)
     augment_overrides: dict[str, dict] = field(default_factory=dict)
+    item_stats: dict[int, list[CarrierItems]] = field(default_factory=dict)
+    item_recipes: dict[str, tuple[str, str]] = field(default_factory=dict)  # tft static 生成
 
     @property
     def augment_names(self) -> dict[str, str]:
@@ -61,6 +65,8 @@ class Knowledge:
             augment_catalog=opt_json("augment_catalog.json", []),
             augment_tags=load_tags(directory / "augment_tags.json"),
             augment_overrides=opt_json("augment_overrides.json", {}),
+            item_stats=stats_from_json(opt_json("item_stats.json", {})),
+            item_recipes={k: tuple(v) for k, v in opt_json("item_recipes.json", {}).items()},
         )
 
     def save(self, directory: Path) -> None:
@@ -73,6 +79,9 @@ class Knowledge:
             (directory / "effect_values.json").write_text(
                 json.dumps(self.effect_values.to_dict(), ensure_ascii=False, indent=1), encoding="utf-8"
             )
+        (directory / "item_stats.json").write_text(
+            json.dumps(stats_to_json(self.item_stats), indent=1), encoding="utf-8"
+        )
 
 
 def units_per_cost(wh: Warehouse, set_number: int | None = None) -> dict[int, int]:
@@ -98,4 +107,5 @@ def build_knowledge(
         comps=comps,
         rules=ShopRules(units_per_cost=units_per_cost(wh, set_number)),
         effect_values=estimate_values(boards, comps),
+        item_stats=compute_item_stats(boards, comps),
     )

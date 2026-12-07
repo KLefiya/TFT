@@ -26,6 +26,7 @@ from ..explain import templates
 from ..explain.evidence import augment_options_evidence
 from ..explain.explainer import Explainer
 from ..ranking.comp_ranker import CompScore, RankStabilizer, score_comps
+from ..ranking.item_planner import plan_items
 from ..state import GameState, Transition, parse_event, reduce
 from .workflow import Plan, plan_for
 
@@ -57,6 +58,10 @@ class GameSession:
         if "comp_ranking" in plan.modules:
             self.comp_scores = self.stabilizer.update(score_comps(t.state, k.comps, k.rules, top_k=5))
             self.recommendations["comps"] = [asdict(s) for s in self.comp_scores]
+        if k.item_stats and ("item_planning" in plan.modules or "comp_ranking" in plan.modules):
+            self.recommendations["items"] = asdict(
+                plan_items(t.state, self.comp_scores, k.item_stats, k.item_recipes)
+            )
         if k.effect_values and k.augment_tags:
             weights = comp_weights(self.comp_scores)
             # 阵容排序变了，海克斯价值也跟着变，所以预排序也要重算
