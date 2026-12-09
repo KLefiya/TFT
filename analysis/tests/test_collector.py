@@ -136,3 +136,22 @@ async def test_collect_platforms_parallel_and_region_scoped(match_raw):
         "asia.api.riotgames.com",
     } <= set(hosts)
     assert set(shared) == {"euw1", "kr", "europe", "asia"}  # 每个主机一份限流器，所有客户端共享
+
+
+async def test_discovery_since_is_hard_floor():
+    """since（如新补丁上线时间）比默认回看起点晚时，startTime 用 since，只要新版本的对局。"""
+    from datetime import UTC, datetime, timedelta
+
+    starts = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        starts.append(int(req.url.params["startTime"]))
+        return httpx.Response(200, json=[])
+
+    since = datetime.now(UTC) - timedelta(days=1)
+    wh = Warehouse(":memory:")
+    wh.upsert_players([{"puuid": "p", "platform": "na1", "tier": "MASTER"}])
+    c = RiotClient("k", "na1", rate_limits=[(1000, 1.0)], transport=httpx.MockTransport(handler))
+    async with c:
+        await collector.discover_matches(c, wh, tiers=["MASTER"], lookback_days=14, since=since)
+    assert starts == [int(since.timestamp())]

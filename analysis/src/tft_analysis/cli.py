@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from datetime import UTC, datetime
 from pathlib import Path
 
 import typer
@@ -110,6 +111,12 @@ def collect(
     fetch(limit=fetch_limit)
 
 
+def _parse_utc(value: str) -> datetime:
+    """'2026-12-09' / '2026-12-09T08:00' -> 带 UTC 时区的 datetime（没写时区就按 UTC）。"""
+    dt = datetime.fromisoformat(value)
+    return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
+
+
 @app.command("collect-all")
 def collect_all(
     platforms: str | None = typer.Option(
@@ -117,6 +124,9 @@ def collect_all(
     ),
     max_players: int | None = typer.Option(None, help="每个服最多处理多少名玩家"),
     fetch_limit: int = typer.Option(1000, help="每个大区本次最多拉多少局"),
+    since: str | None = typer.Option(
+        None, help="只要这个时间之后的对局（UTC，ISO 格式，如 2026-12-09T00:00），一般填新补丁上线时间"
+    ),
 ) -> None:
     """多服并行采集：各服同时拉天梯和对局 ID，四个大区同时拉对局详情。"""
     from .riot.rate_limiter import MultiWindowRateLimiter
@@ -124,6 +134,7 @@ def collect_all(
     s = Settings() if platforms is None else Settings(platforms=platforms)
     names = s.platform_list()
     key = s.require_api_key()
+    since_dt = _parse_utc(since) if since else None
 
     async def run() -> None:
         wh = Warehouse(s.db_path)
@@ -139,6 +150,7 @@ def collect_all(
                 max_players=max_players,
                 fetch_limit=fetch_limit,
                 ranked_queue_id=s.ranked_queue_id,
+                since=since_dt,
             )
         finally:
             for c in clients:
