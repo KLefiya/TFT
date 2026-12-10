@@ -46,7 +46,10 @@ def test_full_ranker_beats_strength_baseline():
     # 学习型排序：只看可达性时也能学到满分；选出的 λ 兼顾可达性和名次
     assert r["learned_reach_only"]["recall_at_1"] > 0.9
     assert r["learned"]["mrr"] >= r["formula_tuned"]["mrr"]
-    assert r["learned"]["placement_gain"] is not None
+    # 合成阵容互不共用卡，学习型排序可能每个都猜中（此时没有「没照着走」的人，名次增益为 None），
+    # 所以这里只检查验证集上的 λ 扫描确实算出了名次增益
+    sweep = result["setup"]["lambda_sweep_valid"]
+    assert any(m["placement_gain"] is not None for m in sweep.values())
 
 
 def test_augment_reference_correlation():
