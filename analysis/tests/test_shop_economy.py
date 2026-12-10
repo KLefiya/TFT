@@ -56,3 +56,11 @@ def test_economy_actions():
     # 还没到 5 级：升级
     assert advise_economy(GameState(stage=2, round=1, hp=90, gold=10, level=4), comps, lib).action == "level"
     assert advise_economy(GameState(), [], lib) is None
+
+
+def test_reroll_below_interest_saves_instead_of_leveling():
+    comps = [CompScore(0, "赌狗", 3.0, 0.8, 0)]
+    lib = [_reroll_comp()]
+    # 3-2 标准节奏该 6 级，但赌狗阵容主 C 没三星：不升级，存钱等慢 D
+    st = GameState(stage=3, round=2, level=5, gold=34, hp=80)
+    assert advise_economy(st, comps, lib).action == "save"
