@@ -26,7 +26,9 @@ from ..explain import templates
 from ..explain.evidence import augment_options_evidence
 from ..explain.explainer import Explainer
 from ..ranking.comp_ranker import CompScore, RankStabilizer, score_comps
+from ..ranking.economy import advise_economy
 from ..ranking.item_planner import plan_items
+from ..ranking.shop import advise_shop
 from ..state import GameState, Transition, parse_event, reduce
 from .workflow import Plan, plan_for
 
@@ -63,6 +65,14 @@ class GameSession:
             )
             self.comp_scores = self.stabilizer.update(raw)
             self.recommendations["comps"] = [asdict(s) for s in self.comp_scores]
+        comps_changed = "comp_ranking" in plan.modules
+        if "shop_advice" in plan.modules or comps_changed:
+            self.recommendations["shop"] = [
+                asdict(a) for a in advise_shop(t.state, self.comp_scores, k.comps)
+            ]
+        if "economy" in plan.modules or comps_changed:
+            eco = advise_economy(t.state, self.comp_scores, k.comps)
+            self.recommendations["economy"] = asdict(eco) if eco else None
         if k.item_stats and ("item_planning" in plan.modules or "comp_ranking" in plan.modules):
             self.recommendations["items"] = asdict(
                 plan_items(t.state, self.comp_scores, k.item_stats, k.item_recipes)
