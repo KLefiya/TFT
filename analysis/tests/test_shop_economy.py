@@ -29,6 +29,11 @@ def test_shop_flags_upgrade():
     state = GameState(shop=("X9",), bench=(UnitPiece(character_id="X9"), UnitPiece(character_id="X9")))
     [a] = advise_shop(state, MAGE_FIRST, COMPS)
     assert a.upgrades and a.action == "buy"
+    # 已有 1 个 2 星 + 2 个 1 星（共 5 张）：再买一张合成第二个 2 星
+    two_star = UnitPiece(character_id="X9", star=2)
+    state = GameState(shop=("X9",), board=(two_star,), bench=state.bench)
+    [a] = advise_shop(state, MAGE_FIRST, COMPS)
+    assert a.upgrades and a.action == "buy"
 
 
 def _reroll_comp():

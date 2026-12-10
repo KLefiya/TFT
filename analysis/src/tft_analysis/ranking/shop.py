@@ -57,7 +57,8 @@ def advise_shop(state: GameState, comps: list[CompScore], library: list[Archetyp
             value += part
             if part > best_part:
                 best, best_part = comp.name, part
-        upgrades = (owned[cid] + 1) in (3, 9)  # 1 星卡张数：3 张合 2 星，9 张合 3 星
+        # 按 1 星张数折算：手里 1 星凑到 3 张就合成（3、6 张合 2 星，9 张合 3 星）
+        upgrades = (owned[cid] + 1) % 3 == 0 and owned[cid] + 1 <= 9
         action = "buy" if value >= BUY or upgrades else "maybe" if value >= MAYBE else "skip"
         out.append(ShopSlotAdvice(slot, cid, action, round(value, 3), best, upgrades))
     return out
