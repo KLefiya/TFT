@@ -26,3 +26,13 @@ def test_late_stage_needs_bigger_gain():
     assert advise_pivot(GameState(stage=4), comps) is None
     comps = [_c(1, "坦克", 2.9, 0.4), _c(0, "法师", 4.1, 0.7)]
     assert advise_pivot(GameState(stage=4), comps).late
+
+
+def test_pivot_hysteresis_keeps_advice_near_threshold():
+    st = GameState(stage=3)
+    shown = advise_pivot(st, [_c(1, "坦克", 3.59, 0.4), _c(0, "法师", 4.1, 0.7)])
+    assert shown is not None
+    jitter = [_c(1, "坦克", 3.61, 0.4), _c(0, "法师", 4.1, 0.7)]
+    assert advise_pivot(st, jitter) is None  # 第一次出现需要过完整门槛
+    assert advise_pivot(st, jitter, shown) is not None  # 已经在提醒：小幅回落不撤
+    assert advise_pivot(st, [_c(1, "坦克", 3.9, 0.4), _c(0, "法师", 4.1, 0.7)], shown) is None

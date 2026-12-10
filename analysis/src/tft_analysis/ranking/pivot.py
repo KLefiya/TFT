@@ -5,8 +5,9 @@
   小差距不值得承担转型的代价（卖卡亏钱、过渡期战力下降）。
 - 阶段越晚，转型越贵：第 4 阶段以后门槛提高到 LATE_MARGIN，并在理由里写明。
 
-阵容排序本身已经有防抖（RankStabilizer），所以这里拿到的第一名是稳定之后的结果，
-不会因为一次刷新就提醒转型。
+阵容排序本身已经有防抖（RankStabilizer），第一名是稳定之后的结果；但名次差本身没有平滑，
+在门槛附近来回抖时提醒会一闪一闪。所以再加一层滞后：已经在提醒同一个目标时，
+差距掉到门槛减 HYSTERESIS 以下才撤掉提醒。
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ MIN_COMMIT_OVERLAP = 0.3
 PIVOT_MARGIN = 0.5
 LATE_MARGIN = 1.0
 LATE_STAGE = 4
+HYSTERESIS = 0.2
 
 
 @dataclass
@@ -34,7 +36,10 @@ class PivotAdvice:
     late: bool
 
 
-def advise_pivot(state: GameState, comps: list[CompScore]) -> PivotAdvice | None:
+def advise_pivot(
+    state: GameState, comps: list[CompScore], showing: PivotAdvice | None = None
+) -> PivotAdvice | None:
+    """showing：上一次给出的提醒（没有就是 None），用来做滞后。"""
     if len(comps) < 2:
         return None
     current = max(comps, key=lambda c: c.overlap)
@@ -43,7 +48,10 @@ def advise_pivot(state: GameState, comps: list[CompScore]) -> PivotAdvice | None
         return None
     late = (state.stage or 0) >= LATE_STAGE
     gain = current.est_placement - best.est_placement
-    if gain < (LATE_MARGIN if late else PIVOT_MARGIN):
+    margin = LATE_MARGIN if late else PIVOT_MARGIN
+    if showing is not None and showing.target == best.name and showing.current == current.name:
+        margin -= HYSTERESIS
+    if gain < margin:
         return None
     return PivotAdvice(
         current=current.name,

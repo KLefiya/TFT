@@ -28,7 +28,7 @@ from ..explain.explainer import Explainer
 from ..ranking.comp_ranker import CompScore, RankStabilizer, score_comps
 from ..ranking.economy import advise_economy
 from ..ranking.item_planner import plan_items
-from ..ranking.pivot import advise_pivot
+from ..ranking.pivot import PivotAdvice, advise_pivot
 from ..ranking.shop import advise_shop
 from ..state import GameState, Transition, parse_event, reduce
 from .workflow import Plan, plan_for
@@ -48,6 +48,7 @@ class GameSession:
         self.stabilizer = RankStabilizer()
         self.recommendations: dict = {}
         self.comp_scores: list[CompScore] = []
+        self.pivot: PivotAdvice | None = None
 
     def recompute(self, t: Transition, plan: Plan) -> dict:
         """按调度计划重算需要更新的模块；没被触发的模块沿用上一次的结果。"""
@@ -66,8 +67,8 @@ class GameSession:
             )
             self.comp_scores = self.stabilizer.update(raw)
             self.recommendations["comps"] = [asdict(s) for s in self.comp_scores]
-            pivot = advise_pivot(t.state, self.comp_scores)
-            self.recommendations["pivot"] = asdict(pivot) if pivot else None
+            self.pivot = advise_pivot(t.state, self.comp_scores, self.pivot)
+            self.recommendations["pivot"] = asdict(self.pivot) if self.pivot else None
         comps_changed = "comp_ranking" in plan.modules
         if "shop_advice" in plan.modules or comps_changed:
             self.recommendations["shop"] = [
