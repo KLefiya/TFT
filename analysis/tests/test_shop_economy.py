@@ -29,6 +29,11 @@ def test_shop_flags_upgrade():
     state = GameState(shop=("X9",), bench=(UnitPiece(character_id="X9"), UnitPiece(character_id="X9")))
     [a] = advise_shop(state, MAGE_FIRST, COMPS)
     assert a.upgrades and a.action == "buy"
+    # 已有 1 个 2 星 + 2 个 1 星（共 5 张）：再买一张合成第二个 2 星
+    two_star = UnitPiece(character_id="X9", star=2)
+    state = GameState(shop=("X9",), board=(two_star,), bench=state.bench)
+    [a] = advise_shop(state, MAGE_FIRST, COMPS)
+    assert a.upgrades and a.action == "buy"
 
 
 def _reroll_comp():
@@ -56,3 +61,11 @@ def test_economy_actions():
     # 还没到 5 级：升级
     assert advise_economy(GameState(stage=2, round=1, hp=90, gold=10, level=4), comps, lib).action == "level"
     assert advise_economy(GameState(), [], lib) is None
+
+
+def test_reroll_below_interest_saves_instead_of_leveling():
+    comps = [CompScore(0, "赌狗", 3.0, 0.8, 0)]
+    lib = [_reroll_comp()]
+    # 3-2 标准节奏该 6 级，但赌狗阵容主 C 没三星：不升级，存钱等慢 D
+    st = GameState(stage=3, round=2, level=5, gold=34, hp=80)
+    assert advise_economy(st, comps, lib).action == "save"

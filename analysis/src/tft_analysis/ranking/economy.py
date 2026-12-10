@@ -84,6 +84,9 @@ def advise_economy(
             return advice(
                 "roll", f"赌狗阵容，在 {roll_level} 级慢 D：只花 {INTEREST_CAP_GOLD} 块以上的钱，保住利息。"
             )
+        return advice(
+            "save", f"赌狗阵容，主 C 还没三星：先存到 {INTEREST_CAP_GOLD} 块，之后只花多出来的钱慢 D。"
+        )
     if state.level < roll_level and style == "reroll":
         return advice("level" if state.gold >= 4 else "save", f"赌狗阵容，目标是 {roll_level} 级开始慢 D。")
     if state.level < min(expected_level(state.stage, state.round), target):
