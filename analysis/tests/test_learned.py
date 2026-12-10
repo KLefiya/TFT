@@ -70,11 +70,43 @@ def test_formula_only_save_removes_old_models(tmp_path):
     assert Knowledge.load(tmp_path).learned is None
 
 
-def test_choose_lambda_treats_zero_gain_as_measured():
+def test_choose_lambda_by_same_start_gain():
     from tft_analysis.analytics.evaluate import RankingMetrics, choose_lambda
 
     sweep = {
-        0.5: RankingMetrics(10, 0.8, 1.0, 0.9, placement_gain=0.0),
-        1.0: RankingMetrics(10, 0.8, 1.0, 0.9, placement_gain=-0.5),
+        0.5: RankingMetrics(10, 0.8, 1.0, 0.9, same_start_gain=0.0),  # 0 是测量值，不能当缺失
+        1.0: RankingMetrics(10, 0.8, 1.0, 0.9, same_start_gain=-0.5),
+        "ev": RankingMetrics(10, 0.1, 0.5, 0.3, same_start_gain=2.0),  # 几乎没人照着走：不可信，排除
     }
     assert choose_lambda(sweep) == 0.5
+
+
+def test_same_start_gain_compares_within_identical_starts():
+    from tft_analysis.analytics.evaluate import _metrics
+
+    a, b = ("A1", "A2"), ("B1", "B2")
+    results = [
+        (1, 2, a),
+        (2, 4, a),  # 起手 a：照着走 2 名，没照着走 4 名 -> +2
+        (1, 6, b),
+        (3, 7, b),  # 起手 b：照着走 6 名，没照着走 7 名 -> +1
+        (1, 3, ("C",)),  # 只有照着走的人，不计入
+    ]
+    m = _metrics(results)
+    assert m.same_start_gain == 1.5 and m.same_start_coverage == 0.8
+    # 不分组的增益混了不同起手：(4+7)/2 − (2+6+3)/3 = 1.833
+    assert m.placement_gain == 1.833
+
+
+def test_ev_scores_prefer_reachable_advantage():
+    import numpy as np
+
+    from tft_analysis.ranking.learned import LearnedRanker
+
+    r = LearnedRanker([], [0, 1, 2], reach=None, outcome=None, lam="ev")
+    p = np.array([0.6, 0.35, 0.05])
+    b = np.array([4.5, 3.5, 1.0])  # 阵容 2 名次最好但几乎走不成
+    sc = r._ev_scores(p, b)
+    # baseline = 0.6×4.5 + 0.35×3.5 + 0.05×1 = 3.975；优势：−0.525、0.475、2.975
+    # 分数 = −P×优势：0.315、−0.166、−0.149 -> 阵容 1（够得着又更好）排第一，梦想阵容 2 第二
+    assert sorted(sc, key=sc.get) == [1, 2, 0]

@@ -15,7 +15,10 @@
     score(c) = B(s, c) + λ × (−log A(c | s))
 
 λ 控制「多看结果」还是「多看可达性」：λ=0 只看模型 B（只追求名次，可能推荐走不成的阵容），
-λ 很大时只看模型 A（等于「高分段玩家会怎么走」）。λ 在验证集上选。
+λ 很大时只看模型 A（等于「高分段玩家会怎么走」）。
+
+另一种组合是「预期多赢几名」（lam="ev"，见 _ev_scores）：走成概率 × 比常规走法好几名，没有要调的系数。
+用哪种、λ 取多少，由 tft evaluate 在验证集上按「同起手名次增益」选。
 
 局限（面试时值得主动说）：模型 B 只见过玩家「实际走的阵容」，给它没走的阵容打分是反事实外推。
 重合度特征让外推有依据（重合度低的阵容名次会被预测得差），但仍是相关性，不是因果。
@@ -62,7 +65,7 @@ class LearnedRanker:
     comp_ids: list[int]
     reach: lgb.Booster  # 模型 A
     outcome: lgb.Booster  # 模型 B
-    lam: float = 1.0
+    lam: float | str = 1.0  # 数字 = λ 组合；"ev" = 按「预期多赢几名」排序
 
     # ---- 特征 ----
     def state_features(self, state: GameState) -> np.ndarray:
@@ -86,10 +89,13 @@ class LearnedRanker:
         return self.outcome.predict(self._outcome_rows(self.state_features(state), state, library))
 
     def scores(
-        self, state: GameState, library: list[Archetype], lam: float | None = None
+        self, state: GameState, library: list[Archetype], lam: float | str | None = None
     ) -> dict[int, float]:
+        """越小越好。"""
         lam = self.lam if lam is None else lam
         p = self.reach_probs(state)
+        if lam == "ev":
+            return self._ev_scores(p, self.expected_placements(state, library))
         if math.isinf(lam):  # 只看可达性
             return {cid: -float(pi) for cid, pi in zip(self.comp_ids, p, strict=True)}
         b = self.expected_placements(state, library)
@@ -97,6 +103,19 @@ class LearnedRanker:
             cid: float(bi + lam * -math.log(max(pi, EPS)))
             for cid, bi, pi in zip(self.comp_ids, b, p, strict=True)
         }
+
+    def _ev_scores(self, p: np.ndarray, b: np.ndarray) -> dict[int, float]:
+        """预期多赢几名：
+
+            常规走法的预计名次 baseline = Σ_j P(j) × B(j)   （高分段玩家从这手牌出发的平均结果）
+            阵容 c 的优势       = baseline − B(c)            （走 c 比常规走法好几名）
+            排序分             = −P(c) × 优势                （走成的概率越高、优势越大越靠前）
+
+        乘上 P(c) 是因为走不成的阵容，优势再大也拿不到。和 λ 组合相比，这里没有需要调的系数，
+        含义也直接：「按这个推荐走，预期比平常多赢几名」。
+        """
+        baseline = float(np.dot(p, b))
+        return {cid: float(-pi * (baseline - bi)) for cid, bi, pi in zip(self.comp_ids, b, p, strict=True)}
 
     def rank(
         self, state: GameState, library: list[Archetype], rules: ShopRules, top_k: int = 5
@@ -106,12 +125,18 @@ class LearnedRanker:
         p = dict(zip(self.comp_ids, self.reach_probs(state), strict=True))
         b = dict(zip(self.comp_ids, self.expected_placements(state, library), strict=True))
         sc = self.scores(state, library)
+        baseline = sum(p[c] * b[c] for c in self.comp_ids)  # 常规走法的预计名次
         out = []
         for cid in sorted(sc, key=sc.get)[:top_k]:
             s = base[cid]
             s.est_placement = round(float(b[cid]), 3)
             s.rank_score = round(sc[cid], 3)
-            s.evidence = {**s.evidence, "reach_prob": round(float(p[cid]), 3), "model": "learned"}
+            s.evidence = {
+                **s.evidence,
+                "reach_prob": round(float(p[cid]), 3),
+                "advantage_vs_usual": round(float(baseline - b[cid]), 3),  # 比常规走法好几名
+                "model": "learned",
+            }
             out.append(s)
         return out
 
@@ -140,7 +165,7 @@ class LearnedRanker:
 def train_learned_ranker(
     boards: list[Board],
     library: list[Archetype],
-    lam: float = 1.0,
+    lam: float | str = 1.0,
     num_rounds: int = 200,
     seed: int = 0,
 ) -> LearnedRanker:

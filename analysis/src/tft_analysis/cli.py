@@ -183,10 +183,10 @@ def build_knowledge_cmd(
     ),
     min_cluster_size: int | None = typer.Option(None, help="一个阵容至少多少个棋盘"),
     patch: str | None = typer.Option(None, help="只用某个版本的对局，如 19.2（默认：最新赛季全部）"),
-    lam: float | None = typer.Option(
+    lam: str | None = typer.Option(
         None,
-        help="学习型排序的 λ（inf = 只看可达性；负数 = 不训练）。"
-        "不填时用最近一次 tft evaluate 选出的值，没有评估报告就用 1.0",
+        help="学习型排序方式：数字 = λ 组合，inf = 只看可达性，ev = 预期多赢几名，负数 = 不训练。"
+        "不填时用最近一次 tft evaluate 选出的方式，没有评估报告就用 ev",
     ),
     eval_dir: Path = typer.Option(Path("../data/eval")),
 ) -> None:
@@ -195,6 +195,7 @@ def build_knowledge_cmd(
 
     s = Settings()
     tiers = collector.tiers_at_or_above(min_tier) if min_tier else None
+    source = "命令行"
     if lam is None:
         reports = sorted(eval_dir.glob("eval_*.json"))
         chosen = (
@@ -202,12 +203,13 @@ def build_knowledge_cmd(
             if reports
             else None
         )
-        lam = float(chosen) if chosen is not None else 1.0
-        typer.echo(f"学习型排序 λ = {lam}（{'来自 ' + reports[-1].name if reports else '默认值'}）")
-    k = build_knowledge(
-        Warehouse(s.db_path), tiers, patch, lam=None if lam < 0 else lam, min_cluster_size=min_cluster_size
-    )
-    k.save(s.knowledge_dir)
+        lam = str(chosen) if chosen is not None else "ev"
+        source = f"来自 {reports[-1].name}" if reports and chosen is not None else "默认值"
+    mode: float | str | None = lam if lam == "ev" else float(lam)
+    if isinstance(mode, float) and mode < 0:
+        mode = None
+    typer.echo(f"学习型排序：{'不训练' if mode is None else mode}（{source}）")
+    k = build_knowledge(Warehouse(s.db_path), tiers, patch, lam=mode, min_cluster_size=min_cluster_size)
     typer.echo(f"阵容 {len(k.comps)} 个，已保存到 {s.knowledge_dir}")
     for a in k.comps[:15]:
         core = ", ".join(u.character_id for u in a.core_units[:6])
@@ -254,12 +256,13 @@ def evaluate(
     out.write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
     setup = report["comp_ranking"]["setup"]
     typer.echo(f"训练 {setup['train_boards']} / 测试 {setup['test_boards']} 个棋盘，阵容 {setup['comps']} 个")
-    typer.echo(f"公式系数：{setup['tuned_weights']}；学习型排序选出的 λ = {setup['chosen_lambda']}")
+    typer.echo(f"公式系数：{setup['tuned_weights']}；学习型排序选出的方式 = {setup['chosen_lambda']}")
     for name, m in report["comp_ranking"]["rankers"].items():
-        gain = m["placement_gain"]
+        gain, same = m["placement_gain"], m["same_start_gain"]
         typer.echo(
-            f"  {name:<21} R@1 {m['recall_at_1']:.3f}  R@3 {m['recall_at_3']:.3f}  MRR {m['mrr']:.3f}"
+            f"  {name:<21} R@1 {m['recall_at_1']:.3f}  MRR {m['mrr']:.3f}"
             f"  名次增益 {gain if gain is not None else '—'}"
+            f"  同起手增益 {same if same is not None else '—'}（覆盖 {m['same_start_coverage']:.0%}）"
         )
     if "augments_vs_reference" in report:
         typer.echo(f"海克斯 vs 梯度表：{report['augments_vs_reference']}")
