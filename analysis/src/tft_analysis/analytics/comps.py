@@ -240,11 +240,10 @@ def summarize(boards: list[Board], labels: np.ndarray) -> list[Archetype]:
         ]
         flex = [cid for cid, c in unit_count.most_common() if 0.2 <= c / n < 0.5]
         main_traits = [t for t, c in trait_count.most_common(3) if c / n >= 0.5]
-        # 主 C：核心卡里平均装备最多的那个
-        carry = max(core, key=lambda u: sum(items[u.character_id].values()), default=None)
-        name = " + ".join(_short(t) for t in main_traits[:2]) or "混合"
-        if carry:
-            name += f"（{_short(carry.character_id)}）"
+        # 用装备最多的两个核心弈子命名（「Galio + Ahri」）。羁绊 API 名经常是 UniqueTrait、RnB
+        # 这种内部代号，玩家看不懂；弈子名一眼就能认出是哪套阵容。
+        carries = sorted(core, key=lambda u: -sum(items[u.character_id].values()))[:2]
+        name = " + ".join(_short(u.character_id) for u in carries) or "混合"
         levels = [b.level for b in members if b.level]
 
         archetypes.append(
