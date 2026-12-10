@@ -52,3 +52,17 @@ def test_service_pushes_item_plan():
         ws.send_text('{"type": "board_updated", "board": [{"character_id": "M1", "star": 2}]}')
         items = ws.receive_json()["recommendations"]["items"]
         assert {"comp_id", "actions", "targets"} <= items.keys()
+
+
+def test_service_pushes_shop_and_economy():
+    from synthetic import make_warehouse
+
+    from tft_analysis.analytics.knowledge import build_knowledge
+
+    client = TestClient(create_app(knowledge=build_knowledge(make_warehouse(), lam=None)))
+    with client.websocket_connect("/ws") as ws:
+        ws.receive_json()
+        ws.send_text('{"type": "shop_updated", "slots": ["M1", "T1", null, "R1", "F3"]}')
+        rec = ws.receive_json()["recommendations"]
+        assert [a["slot"] for a in rec["shop"]] == [0, 1, 3, 4]
+        assert rec["economy"]["action"] in {"level", "roll", "save", "roll_down"}

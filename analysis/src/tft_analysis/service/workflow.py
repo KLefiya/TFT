@@ -17,7 +17,7 @@ from ..state import Transition
 TRIGGERS: dict[str, tuple[str, ...]] = {
     "board": ("features", "comp_ranking", "item_planning"),
     "bench": ("features", "comp_ranking", "item_planning"),
-    "shop": ("features", "comp_ranking"),
+    "shop": ("features", "comp_ranking", "shop_advice"),
     "item_bench": ("item_planning", "comp_ranking"),
     "augment_options": ("augment_ranking",),
     "augments": ("features", "comp_ranking", "augment_preranking"),
