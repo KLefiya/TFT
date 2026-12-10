@@ -183,13 +183,30 @@ def build_knowledge_cmd(
     ),
     min_cluster_size: int | None = typer.Option(None, help="一个阵容至少多少个棋盘"),
     patch: str | None = typer.Option(None, help="只用某个版本的对局，如 19.2（默认：最新赛季全部）"),
+    lam: float | None = typer.Option(
+        None,
+        help="学习型排序的 λ（inf = 只看可达性；负数 = 不训练）。"
+        "不填时用最近一次 tft evaluate 选出的值，没有评估报告就用 1.0",
+    ),
+    eval_dir: Path = typer.Option(Path("../data/eval")),
 ) -> None:
-    """离线生成版本知识库：阵容聚类 + 卡池信息，输出到 data/knowledge/。"""
+    """离线生成版本知识库：阵容聚类、效果估值、装备统计、学习型阵容排序，输出到 data/knowledge/。"""
     from .analytics.knowledge import build_knowledge
 
     s = Settings()
     tiers = collector.tiers_at_or_above(min_tier) if min_tier else None
-    k = build_knowledge(Warehouse(s.db_path), tiers, patch, min_cluster_size=min_cluster_size)
+    if lam is None:
+        reports = sorted(eval_dir.glob("eval_*.json"))
+        chosen = (
+            json.loads(reports[-1].read_text(encoding="utf-8"))["comp_ranking"]["setup"].get("chosen_lambda")
+            if reports
+            else None
+        )
+        lam = float(chosen) if chosen is not None else 1.0
+        typer.echo(f"学习型排序 λ = {lam}（{'来自 ' + reports[-1].name if reports else '默认值'}）")
+    k = build_knowledge(
+        Warehouse(s.db_path), tiers, patch, lam=None if lam < 0 else lam, min_cluster_size=min_cluster_size
+    )
     k.save(s.knowledge_dir)
     typer.echo(f"阵容 {len(k.comps)} 个，已保存到 {s.knowledge_dir}")
     for a in k.comps[:15]:
@@ -237,9 +254,13 @@ def evaluate(
     out.write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
     setup = report["comp_ranking"]["setup"]
     typer.echo(f"训练 {setup['train_boards']} / 测试 {setup['test_boards']} 个棋盘，阵容 {setup['comps']} 个")
-    typer.echo(f"学到的系数：{setup['tuned_weights']}")
+    typer.echo(f"公式系数：{setup['tuned_weights']}；学习型排序选出的 λ = {setup['chosen_lambda']}")
     for name, m in report["comp_ranking"]["rankers"].items():
-        typer.echo(f"  {name:<13} R@1 {m['recall_at_1']:.3f}  R@3 {m['recall_at_3']:.3f}  MRR {m['mrr']:.3f}")
+        gain = m["placement_gain"]
+        typer.echo(
+            f"  {name:<21} R@1 {m['recall_at_1']:.3f}  R@3 {m['recall_at_3']:.3f}  MRR {m['mrr']:.3f}"
+            f"  名次增益 {gain if gain is not None else '—'}"
+        )
     if "augments_vs_reference" in report:
         typer.echo(f"海克斯 vs 梯度表：{report['augments_vs_reference']}")
     typer.echo(f"已保存 {out}")

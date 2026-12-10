@@ -28,11 +28,12 @@ echo "== 1/5 多服并行采集"
 echo "== 2/5 静态数据"
 "$TFT" static || echo "静态数据下载失败（CommunityDragon 可能还没更新新赛季），继续"
 
-echo "== 3/5 知识库"
-"$TFT" build-knowledge
-
-echo "== 4/5 离线评估"
+# 先评估再建知识库：build-knowledge 会用评估在验证集上选出的 λ
+echo "== 3/5 离线评估"
 "$TFT" evaluate
+
+echo "== 4/5 知识库（阵容、效果估值、装备、学习型排序）"
+"$TFT" build-knowledge
 
 echo "== 5/5 导出 Parquet"
 "$TFT" export-parquet

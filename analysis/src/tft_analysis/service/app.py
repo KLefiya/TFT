@@ -56,7 +56,12 @@ class GameSession:
         if not k:
             return self.recommendations
         if "comp_ranking" in plan.modules:
-            self.comp_scores = self.stabilizer.update(score_comps(t.state, k.comps, k.rules, top_k=5))
+            raw = (
+                k.learned.rank(t.state, k.comps, k.rules, top_k=5)
+                if k.learned
+                else score_comps(t.state, k.comps, k.rules, top_k=5)
+            )
+            self.comp_scores = self.stabilizer.update(raw)
             self.recommendations["comps"] = [asdict(s) for s in self.comp_scores]
         if k.item_stats and ("item_planning" in plan.modules or "comp_ranking" in plan.modules):
             self.recommendations["items"] = asdict(

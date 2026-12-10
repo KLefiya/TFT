@@ -18,6 +18,7 @@ from pathlib import Path
 from ..augments.effects import AugmentTags
 from ..augments.tagger import load_tags
 from ..augments.valuation import EffectValues, estimate_values
+from ..ranking.learned import LearnedRanker, train_learned_ranker
 from ..ranking.pool import ShopRules
 from ..storage.db import Warehouse
 from .comps import (
@@ -45,6 +46,7 @@ class Knowledge:
     augment_overrides: dict[str, dict] = field(default_factory=dict)
     item_stats: dict[int, list[CarrierItems]] = field(default_factory=dict)
     item_recipes: dict[str, tuple[str, str]] = field(default_factory=dict)  # tft static 生成
+    learned: LearnedRanker | None = None  # 阶段 2 的学习型阵容排序；没有时用公式排序
 
     @property
     def augment_names(self) -> dict[str, str]:
@@ -67,6 +69,7 @@ class Knowledge:
             augment_overrides=opt_json("augment_overrides.json", {}),
             item_stats=stats_from_json(opt_json("item_stats.json", {})),
             item_recipes={k: tuple(v) for k, v in opt_json("item_recipes.json", {}).items()},
+            learned=LearnedRanker.load(directory),
         )
 
     def save(self, directory: Path) -> None:
@@ -79,6 +82,8 @@ class Knowledge:
             (directory / "effect_values.json").write_text(
                 json.dumps(self.effect_values.to_dict(), ensure_ascii=False, indent=1), encoding="utf-8"
             )
+        if self.learned:
+            self.learned.save(directory)
         (directory / "item_stats.json").write_text(
             json.dumps(stats_to_json(self.item_stats), indent=1), encoding="utf-8"
         )
@@ -95,8 +100,13 @@ def units_per_cost(wh: Warehouse, set_number: int | None = None) -> dict[int, in
 
 
 def build_knowledge(
-    wh: Warehouse, tiers: list[str] | None = None, patch: str | None = None, **kw
+    wh: Warehouse,
+    tiers: list[str] | None = None,
+    patch: str | None = None,
+    lam: float | None = 1.0,
+    **kw,
 ) -> Knowledge:
+    """lam=None 表示不训练学习型排序（只用公式）。lam 用 `tft evaluate` 在验证集上选出来的值。"""
     set_number = latest_set(wh)
     boards = load_boards(wh, tiers, set_number, patch)
     if not boards:
@@ -108,4 +118,5 @@ def build_knowledge(
         rules=ShopRules(units_per_cost=units_per_cost(wh, set_number)),
         effect_values=estimate_values(boards, comps),
         item_stats=compute_item_stats(boards, comps),
+        learned=train_learned_ranker(boards, comps, lam=lam) if lam is not None else None,
     )

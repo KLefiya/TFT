@@ -39,10 +39,14 @@ def test_full_ranker_beats_strength_baseline():
     # 合成数据有 3 个阵容、强度差别很大：只看强度永远推荐法师，命中率约 1/3
     assert r["strength"]["recall_at_1"] < 0.45
     # 默认系数下强度压倒重合度（和只看强度一样）；从验证集学到的系数明显更好
-    assert r["full_tuned"]["recall_at_1"] > r["full_default"]["recall_at_1"] + 0.3
+    assert r["formula_tuned"]["recall_at_1"] > r["formula_default"]["recall_at_1"] + 0.3
     assert result["setup"]["tuned_weights"]["overlap_penalty"] > 1.5
     # 合成阵容之间没有共用卡，所以「有什么玩什么」在这里是满分（真实数据不会这样）
     assert r["overlap"]["recall_at_1"] == 1.0
+    # 学习型排序：只看可达性时也能学到满分；选出的 λ 兼顾可达性和名次
+    assert r["learned_reach_only"]["recall_at_1"] > 0.9
+    assert r["learned"]["mrr"] >= r["formula_tuned"]["mrr"]
+    assert r["learned"]["placement_gain"] is not None
 
 
 def test_augment_reference_correlation():
