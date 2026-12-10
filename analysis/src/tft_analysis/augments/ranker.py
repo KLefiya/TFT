@@ -61,7 +61,7 @@ def comp_weights(comps: list[CompScore], temperature: float = 0.5) -> list[tuple
     """预计名次 -> 概率（softmax）。temperature 越小越集中在第一名。"""
     if not comps:
         return []
-    logits = [-c.est_placement / temperature for c in comps]
+    logits = [-c.sort_key / temperature for c in comps]  # 学习型排序时用排序分（含可达性）
     m = max(logits)
     exps = [math.exp(x - m) for x in logits]
     total = sum(exps)

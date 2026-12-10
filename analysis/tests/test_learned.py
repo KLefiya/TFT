@@ -51,3 +51,30 @@ def test_save_load_and_service_rank(tmp_path):
     ranked = loaded.learned.rank(state, loaded.comps, loaded.rules, top_k=3)
     assert len(ranked) == 3 and ranked[0].evidence["model"] == "learned"
     assert 0 <= ranked[0].evidence["reach_prob"] <= 1
+
+
+def test_stabilizer_orders_by_rank_score_not_display_placement():
+    from tft_analysis.ranking.comp_ranker import CompScore, RankStabilizer
+
+    reachable = CompScore(0, "a", est_placement=4.5, overlap=0.9, expected_gold=0, rank_score=-0.9)
+    dream = CompScore(1, "b", est_placement=3.0, overlap=0.0, expected_gold=0, rank_score=5.0)
+    assert [s.comp_id for s in RankStabilizer().update([reachable, dream])] == [0, 1]
+
+
+def test_formula_only_save_removes_old_models(tmp_path):
+    boards, k = _setup()
+    k.learned = train_learned_ranker(boards, k.comps, num_rounds=10)
+    k.save(tmp_path)
+    k.learned = None
+    k.save(tmp_path)
+    assert Knowledge.load(tmp_path).learned is None
+
+
+def test_choose_lambda_treats_zero_gain_as_measured():
+    from tft_analysis.analytics.evaluate import RankingMetrics, choose_lambda
+
+    sweep = {
+        0.5: RankingMetrics(10, 0.8, 1.0, 0.9, placement_gain=0.0),
+        1.0: RankingMetrics(10, 0.8, 1.0, 0.9, placement_gain=-0.5),
+    }
+    assert choose_lambda(sweep) == 0.5

@@ -84,6 +84,9 @@ class Knowledge:
             )
         if self.learned:
             self.learned.save(directory)
+        else:  # 删掉旧模型，否则下次加载会用上和新阵容库对不上的模型
+            for name in ("model_meta.json", "model_reach.txt", "model_outcome.txt"):
+                (directory / name).unlink(missing_ok=True)
         (directory / "item_stats.json").write_text(
             json.dumps(stats_to_json(self.item_stats), indent=1), encoding="utf-8"
         )

@@ -149,7 +149,12 @@ def choose_lambda(sweep: dict[float, RankingMetrics], tolerance: float = 0.05) -
     """
     best_mrr = max(m.mrr for m in sweep.values())
     ok = {lam: m for lam, m in sweep.items() if m.mrr >= best_mrr - tolerance}
-    return max(ok, key=lambda lam: (ok[lam].placement_gain or -99, ok[lam].mrr))
+
+    def key(lam: float) -> tuple[float, float]:
+        gain = ok[lam].placement_gain
+        return (-99.0 if gain is None else gain, ok[lam].mrr)
+
+    return max(ok, key=key)
 
 
 def evaluate_comp_ranking(

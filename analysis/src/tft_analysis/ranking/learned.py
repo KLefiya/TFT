@@ -110,6 +110,7 @@ class LearnedRanker:
         for cid in sorted(sc, key=sc.get)[:top_k]:
             s = base[cid]
             s.est_placement = round(float(b[cid]), 3)
+            s.rank_score = round(sc[cid], 3)
             s.evidence = {**s.evidence, "reach_prob": round(float(p[cid]), 3), "model": "learned"}
             out.append(s)
         return out
