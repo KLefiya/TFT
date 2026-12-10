@@ -106,10 +106,11 @@ def build_knowledge(
     wh: Warehouse,
     tiers: list[str] | None = None,
     patch: str | None = None,
-    lam: float | None = 1.0,
+    lam: float | str | None = "ev",
     **kw,
 ) -> Knowledge:
-    """lam=None 表示不训练学习型排序（只用公式）。lam 用 `tft evaluate` 在验证集上选出来的值。"""
+    """lam=None 表示不训练学习型排序（只用公式）；数字 = λ 组合；"ev" = 预期多赢几名。
+    一般用 `tft evaluate` 在验证集上选出来的方式。"""
     set_number = latest_set(wh)
     boards = load_boards(wh, tiers, set_number, patch)
     if not boards:

@@ -8,8 +8,10 @@
 4. 让排序器从这个半成品出发给阵容排序，看玩家最后真正走的阵容排在第几。
 
 指标：Recall@1 / Recall@3（真实阵容出现在前 1 / 前 3 的比例）、MRR（平均倒数排名），
-以及「名次增益」：没照着推荐第一名走的玩家平均名次 − 照着走的玩家平均名次。
-对比：阶段 1 公式（手设 / 调参）、只看强度、只看重合度、阶段 2 学习型排序（只用 A、只用 B、A+B）。
+「名次增益」：没照着推荐第一名走的玩家平均名次 − 照着走的玩家平均名次；
+「同起手名次增益」：同样的增益，但只在起手完全相同的玩家之间比较，去掉「强玩家、强阵容」的混杂。
+对比：阶段 1 公式（手设 / 调参）、只看强度、只看重合度、阶段 2 学习型排序
+（只用 A、只用 B、λ 组合、预期多赢几名）。
 
 海克斯排序没有真实标签（API 不给海克斯），评估方式是和人工整理的社区梯度表比 Spearman 相关系数。
 """
@@ -18,6 +20,7 @@ from __future__ import annotations
 
 import hashlib
 import math
+from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
 
@@ -58,16 +61,40 @@ class RankingMetrics:
     matched_avg_placement: float | None = None
     unmatched_avg_placement: float | None = None
     placement_gain: float | None = None
+    # 同起手名次增益：上面的增益会被「强玩家、强阵容本来就名次好」带偏。这里只在起手（模拟的中期棋盘）
+    # 完全相同的玩家之间比：同一手牌，走了推荐阵容的人比没走的人好几名。按组大小加权平均。
+    # 同一手牌的推荐是确定的，所以组内的差别只来自「玩家选了什么」，更接近推荐本身的效果。
+    same_start_gain: float | None = None
+    same_start_coverage: float = 0.0  # 有多少比例的棋盘落在「组内既有照着走、也有没照着走」的组里
 
 
-def _metrics(results: list[tuple[int | None, int]]) -> RankingMetrics:
-    """results = [(真实阵容的排名, 该玩家的名次)]。"""
+def _same_start_gain(results: list[tuple[int | None, int, tuple]]) -> tuple[float | None, float]:
+    groups: dict[tuple, list[tuple[int | None, int]]] = defaultdict(list)
+    for r, p, key in results:
+        groups[key].append((r, p))
+    total_w = 0
+    acc = 0.0
+    for members in groups.values():
+        hit = [p for r, p in members if r == 1]
+        miss = [p for r, p in members if r != 1]
+        if hit and miss:
+            w = len(members)
+            acc += w * (sum(miss) / len(miss) - sum(hit) / len(hit))
+            total_w += w
+    if not total_w:
+        return None, 0.0
+    return round(acc / total_w, 3), round(total_w / len(results), 3)
+
+
+def _metrics(results: list[tuple[int | None, int, tuple]]) -> RankingMetrics:
+    """results = [(真实阵容的排名, 该玩家的名次, 起手)]。"""
     n = len(results)
     if not n:
         return RankingMetrics(0, 0.0, 0.0, 0.0)
-    ranks = [r for r, _ in results]
-    hit = [p for r, p in results if r == 1]
-    miss = [p for r, p in results if r != 1]
+    ranks = [r for r, _, _ in results]
+    hit = [p for r, p, _ in results if r == 1]
+    miss = [p for r, p, _ in results if r != 1]
+    same_gain, same_cov = _same_start_gain(results)
     m_avg = round(sum(hit) / len(hit), 3) if hit else None
     u_avg = round(sum(miss) / len(miss), 3) if miss else None
     return RankingMetrics(
@@ -78,6 +105,8 @@ def _metrics(results: list[tuple[int | None, int]]) -> RankingMetrics:
         matched_avg_placement=m_avg,
         unmatched_avg_placement=u_avg,
         placement_gain=round(u_avg - m_avg, 3) if hit and miss else None,
+        same_start_gain=same_gain,
+        same_start_coverage=same_cov,
     )
 
 
@@ -87,7 +116,7 @@ def _rank_of(truth: int, ordered: list[int]) -> int | None:
 
 OVERLAP_GRID = (0.5, 1.0, 1.5, 2.0, 3.0, 5.0, 8.0)
 GOLD_GRID = (0.0, 0.5, 1.0, 2.0)
-LAMBDA_GRID = (0.0, 0.25, 0.5, 1.0, 2.0, 4.0, math.inf)
+LAMBDA_GRID: tuple[float | str, ...] = (0.0, 0.25, 0.5, 1.0, 2.0, 4.0, math.inf, "ev")
 
 # 排序器 = 函数(中期棋盘) -> 阵容编号按推荐顺序排好的列表
 Orderer = Callable[[GameState], list[int]]
@@ -109,7 +138,7 @@ def overlap_orderer(library: list[Archetype], rules: ShopRules) -> Orderer:
     ]
 
 
-def learned_orderer(model: LearnedRanker, library: list[Archetype], lam: float) -> Orderer:
+def learned_orderer(model: LearnedRanker, library: list[Archetype], lam: float | str) -> Orderer:
     def order(s: GameState) -> list[int]:
         sc = model.scores(s, library, lam)
         return sorted(sc, key=sc.get)
@@ -119,12 +148,14 @@ def learned_orderer(model: LearnedRanker, library: list[Archetype], lam: float) 
 
 def _results(
     orderer: Orderer, library: list[Archetype], boards: list[Board], k: int, level: int
-) -> list[tuple[int | None, int]]:
+) -> list[tuple[int | None, int, tuple]]:
     """测试棋盘不像任何已知阵容时不计入。"""
     out = []
     for b, truth in zip(boards, assign_comps(boards, library), strict=True):
         if truth is not None:
-            out.append((_rank_of(truth, orderer(midgame_state(b, k, level))), b.placement))
+            state = midgame_state(b, k, level)
+            start = tuple(sorted(u.character_id for u in state.board))
+            out.append((_rank_of(truth, orderer(state)), b.placement, start))
     return out
 
 
@@ -142,19 +173,19 @@ def tune_weights(
     return best
 
 
-def choose_lambda(sweep: dict[float, RankingMetrics], tolerance: float = 0.05) -> float:
-    """在「可达性」和「名次」之间取舍：在 MRR 不比最好的差 tolerance 的 λ 里，选名次增益最大的。
+MIN_RECALL_FOR_GAIN = 0.3
 
-    只追 MRR 会退化成「模仿高分段玩家」，只追名次增益会推荐走不成的阵容。
+
+def choose_lambda(sweep: dict, min_recall: float = MIN_RECALL_FOR_GAIN) -> float | str:
+    """在候选里选「同起手名次增益」最大的。
+
+    只考虑 Recall@1 ≥ min_recall 的候选：照着推荐走的人太少时，增益是几个人的平均，不可信，
+    而且推荐一个几乎没人走得成的阵容本身也没用。都不满足时退回 MRR 最好的。
     """
-    best_mrr = max(m.mrr for m in sweep.values())
-    ok = {lam: m for lam, m in sweep.items() if m.mrr >= best_mrr - tolerance}
-
-    def key(lam: float) -> tuple[float, float]:
-        gain = ok[lam].placement_gain
-        return (-99.0 if gain is None else gain, ok[lam].mrr)
-
-    return max(ok, key=key)
+    ok = {lam: m for lam, m in sweep.items() if m.recall_at_1 >= min_recall and m.same_start_gain is not None}
+    if not ok:
+        return max(sweep, key=lambda lam: sweep[lam].mrr)
+    return max(ok, key=lambda lam: (ok[lam].same_start_gain, ok[lam].mrr))
 
 
 def evaluate_comp_ranking(
@@ -194,6 +225,7 @@ def evaluate_comp_ranking(
         "overlap": overlap_orderer(library, rules),
         "learned_reach_only": learned_orderer(model, library, math.inf),
         "learned_outcome_only": learned_orderer(model, library, 0.0),
+        "learned_ev": learned_orderer(model, library, "ev"),
         "learned": learned_orderer(model, library, lam),
     }
     return {
@@ -204,7 +236,7 @@ def evaluate_comp_ranking(
             "midgame_units": k,
             "midgame_level": level,
             "tuned_weights": asdict(tuned),
-            "chosen_lambda": "inf" if math.isinf(lam) else lam,
+            "chosen_lambda": lam if isinstance(lam, str) else ("inf" if math.isinf(lam) else lam),
             "lambda_sweep_valid": {str(lam_): asdict(m) for lam_, m in sweep.items()},
         },
         "rankers": {
