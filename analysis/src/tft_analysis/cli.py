@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from datetime import UTC, datetime
 from pathlib import Path
 
 import typer
@@ -110,6 +111,12 @@ def collect(
     fetch(limit=fetch_limit)
 
 
+def _parse_utc(value: str) -> datetime:
+    """'2026-12-09' / '2026-12-09T08:00' -> 带 UTC 时区的 datetime（没写时区就按 UTC）。"""
+    dt = datetime.fromisoformat(value)
+    return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
+
+
 @app.command("collect-all")
 def collect_all(
     platforms: str | None = typer.Option(
@@ -117,6 +124,9 @@ def collect_all(
     ),
     max_players: int | None = typer.Option(None, help="每个服最多处理多少名玩家"),
     fetch_limit: int = typer.Option(1000, help="每个大区本次最多拉多少局"),
+    since: str | None = typer.Option(
+        None, help="只要这个时间之后的对局（UTC，ISO 格式，如 2026-12-09T00:00），一般填新补丁上线时间"
+    ),
 ) -> None:
     """多服并行采集：各服同时拉天梯和对局 ID，四个大区同时拉对局详情。"""
     from .riot.rate_limiter import MultiWindowRateLimiter
@@ -124,6 +134,7 @@ def collect_all(
     s = Settings() if platforms is None else Settings(platforms=platforms)
     names = s.platform_list()
     key = s.require_api_key()
+    since_dt = _parse_utc(since) if since else None
 
     async def run() -> None:
         wh = Warehouse(s.db_path)
@@ -139,6 +150,7 @@ def collect_all(
                 max_players=max_players,
                 fetch_limit=fetch_limit,
                 ranked_queue_id=s.ranked_queue_id,
+                since=since_dt,
             )
         finally:
             for c in clients:
@@ -171,13 +183,30 @@ def build_knowledge_cmd(
     ),
     min_cluster_size: int | None = typer.Option(None, help="一个阵容至少多少个棋盘"),
     patch: str | None = typer.Option(None, help="只用某个版本的对局，如 19.2（默认：最新赛季全部）"),
+    lam: float | None = typer.Option(
+        None,
+        help="学习型排序的 λ（inf = 只看可达性；负数 = 不训练）。"
+        "不填时用最近一次 tft evaluate 选出的值，没有评估报告就用 1.0",
+    ),
+    eval_dir: Path = typer.Option(Path("../data/eval")),
 ) -> None:
-    """离线生成版本知识库：阵容聚类 + 卡池信息，输出到 data/knowledge/。"""
+    """离线生成版本知识库：阵容聚类、效果估值、装备统计、学习型阵容排序，输出到 data/knowledge/。"""
     from .analytics.knowledge import build_knowledge
 
     s = Settings()
     tiers = collector.tiers_at_or_above(min_tier) if min_tier else None
-    k = build_knowledge(Warehouse(s.db_path), tiers, patch, min_cluster_size=min_cluster_size)
+    if lam is None:
+        reports = sorted(eval_dir.glob("eval_*.json"))
+        chosen = (
+            json.loads(reports[-1].read_text(encoding="utf-8"))["comp_ranking"]["setup"].get("chosen_lambda")
+            if reports
+            else None
+        )
+        lam = float(chosen) if chosen is not None else 1.0
+        typer.echo(f"学习型排序 λ = {lam}（{'来自 ' + reports[-1].name if reports else '默认值'}）")
+    k = build_knowledge(
+        Warehouse(s.db_path), tiers, patch, lam=None if lam < 0 else lam, min_cluster_size=min_cluster_size
+    )
     k.save(s.knowledge_dir)
     typer.echo(f"阵容 {len(k.comps)} 个，已保存到 {s.knowledge_dir}")
     for a in k.comps[:15]:
@@ -225,9 +254,13 @@ def evaluate(
     out.write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
     setup = report["comp_ranking"]["setup"]
     typer.echo(f"训练 {setup['train_boards']} / 测试 {setup['test_boards']} 个棋盘，阵容 {setup['comps']} 个")
-    typer.echo(f"学到的系数：{setup['tuned_weights']}")
+    typer.echo(f"公式系数：{setup['tuned_weights']}；学习型排序选出的 λ = {setup['chosen_lambda']}")
     for name, m in report["comp_ranking"]["rankers"].items():
-        typer.echo(f"  {name:<13} R@1 {m['recall_at_1']:.3f}  R@3 {m['recall_at_3']:.3f}  MRR {m['mrr']:.3f}")
+        gain = m["placement_gain"]
+        typer.echo(
+            f"  {name:<21} R@1 {m['recall_at_1']:.3f}  R@3 {m['recall_at_3']:.3f}  MRR {m['mrr']:.3f}"
+            f"  名次增益 {gain if gain is not None else '—'}"
+        )
     if "augments_vs_reference" in report:
         typer.echo(f"海克斯 vs 梯度表：{report['augments_vs_reference']}")
     typer.echo(f"已保存 {out}")

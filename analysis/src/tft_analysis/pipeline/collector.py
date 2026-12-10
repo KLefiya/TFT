@@ -120,6 +120,7 @@ async def discover_matches(
     lookback_days: int = 14,
     max_players: int | None = None,
     concurrency: int = 8,
+    since: datetime | None = None,
 ) -> int:
     """第 2 步：对每个玩家拉最近的对局 ID，进队列去重。
 
@@ -129,6 +130,7 @@ async def discover_matches(
     - 区间内对局可能超过一页，所以按页翻到底，确认整个区间拉完了才把水位线推进到 cutoff。
       如果翻到 matches_per_player 上限还没拉完（极少见，比如停采了很久），记录警告、
       不推进水位线：已拉到的 ID 照样入队（队列会去重），下次从同一水位线重试。
+    - since 不为空时是硬下限（如新补丁上线时间）：区间起点不早于它，只要新版本的对局。
     """
     players = wh.players_to_crawl(tiers, max_players, platform=client.platform)
     cutoff = datetime.now(UTC)
@@ -137,7 +139,9 @@ async def discover_matches(
     new_total = 0
 
     async def one(puuid: str, last: datetime | None) -> tuple[str, list[str], bool]:
-        since = last.replace(tzinfo=UTC) if last else default_since
+        start = last.replace(tzinfo=UTC) if last else default_since
+        if since is not None:
+            start = max(start, since)
         ids: list[str] = []
         complete = False
         async with sem:
@@ -146,7 +150,7 @@ async def discover_matches(
                     puuid,
                     count=min(PAGE_SIZE, matches_per_player - len(ids)),
                     start=len(ids),
-                    start_time=int(since.timestamp()),
+                    start_time=int(start.timestamp()),
                     end_time=int(cutoff.timestamp()),
                 )
                 ids += page
@@ -233,6 +237,7 @@ async def collect_platforms(
     max_players: int | None = None,
     fetch_limit: int = 1000,
     ranked_queue_id: int = 1100,
+    since: datetime | None = None,
 ) -> dict[str, FetchResult]:
     """多个服同时采集。
 
@@ -252,7 +257,12 @@ async def collect_platforms(
         )
         tiers = discovery_tiers(wh, min_tier, diamond_fallback_min_players, platform=c.platform)
         n = await discover_matches(
-            c, wh, tiers=tiers, matches_per_player=matches_per_player, max_players=max_players
+            c,
+            wh,
+            tiers=tiers,
+            matches_per_player=matches_per_player,
+            max_players=max_players,
+            since=since,
         )
         log.info("%s：新发现对局 %d 局", c.platform, n)
 

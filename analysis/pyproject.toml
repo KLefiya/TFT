@@ -8,6 +8,7 @@ dependencies = [
     "duckdb>=2.0.1",
     "fastapi>=0.165.2",
     "httpx>=0.29.0",
+    "lightgbm>=4.7.0",
     "numpy>=2.5.5",
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.4",

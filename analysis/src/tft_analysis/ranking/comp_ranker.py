@@ -57,6 +57,13 @@ class CompScore:
     expected_gold: float
     evidence: dict = field(default_factory=dict)
     missing: list[MissingUnit] = field(default_factory=list)
+    # 排序用的分数（越小越好）。公式排序器里就是 est_placement；学习型排序器里是
+    # 「预计名次 + λ×可达性惩罚」，和展示用的预计名次不同
+    rank_score: float | None = None
+
+    @property
+    def sort_key(self) -> float:
+        return self.est_placement if self.rank_score is None else self.rank_score
 
 
 def owned_copies(state: GameState) -> Counter[str]:
@@ -145,7 +152,7 @@ class RankStabilizer:
         for s in scores:
             prev = self._ema.get(s.comp_id)
             self._ema[s.comp_id] = (
-                s.est_placement if prev is None else self.alpha * s.est_placement + (1 - self.alpha) * prev
+                s.sort_key if prev is None else self.alpha * s.sort_key + (1 - self.alpha) * prev
             )
         # 保留上一轮的顺序作为起点，新出现的阵容追加在后面
         order = [cid for cid in self._order if cid in by_id] + [

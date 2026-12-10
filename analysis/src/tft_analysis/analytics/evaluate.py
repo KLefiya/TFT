@@ -7,12 +7,9 @@
 3. 对测试集每个棋盘：取其中最便宜的 k 张卡、全部当 1 星、等级 6，模拟「第 3 阶段左右的棋盘」。
 4. 让排序器从这个半成品出发给阵容排序，看玩家最后真正走的阵容排在第几。
 
-指标：Recall@1 / Recall@3（真实阵容出现在前 1 / 前 3 的比例）、MRR（平均倒数排名）。
-对比三个排序器：
-- full：正式的排序器（版本强度 + 重合度 + 期望金币）；
-- strength：只按版本强度排（相当于「看梯度表抄最强阵容」）；
-- overlap：只按和手牌的重合度排（相当于「有什么玩什么」）。
-full 赢过两个基线，才说明「强度」和「可达性」结合起来是有价值的。
+指标：Recall@1 / Recall@3（真实阵容出现在前 1 / 前 3 的比例）、MRR（平均倒数排名），
+以及「名次增益」：没照着推荐第一名走的玩家平均名次 − 照着走的玩家平均名次。
+对比：阶段 1 公式（手设 / 调参）、只看强度、只看重合度、阶段 2 学习型排序（只用 A、只用 B、A+B）。
 
 海克斯排序没有真实标签（API 不给海克斯），评估方式是和人工整理的社区梯度表比 Spearman 相关系数。
 """
@@ -21,6 +18,7 @@ from __future__ import annotations
 
 import hashlib
 import math
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 
 from scipy.stats import spearmanr
@@ -29,8 +27,8 @@ from ..augments.effects import AugmentTags
 from ..augments.ranker import score_augment
 from ..augments.valuation import EffectValues, assign_comps
 from ..ranking.comp_ranker import RankerWeights, score_comps
+from ..ranking.learned import LearnedRanker, midgame_state, train_learned_ranker
 from ..ranking.pool import ShopRules
-from ..state.events import UnitPiece
 from ..state.game_state import GameState
 from .comps import Archetype, Board, cluster_boards, merge_similar_clusters, summarize
 
@@ -48,29 +46,38 @@ def split_by_match(
     return train, test
 
 
-def midgame_state(board: Board, k: int = 4, level: int = 6) -> GameState:
-    """终局棋盘 -> 模拟的中期棋盘：最便宜的 k 张卡，全部 1 星。"""
-    units = sorted(board.units, key=lambda u: (u[2] if u[2] is not None else 9, u[0]))[:k]
-    return GameState(level=level, board=tuple(UnitPiece(character_id=u[0]) for u in units))
-
-
 @dataclass
 class RankingMetrics:
     n: int
     recall_at_1: float
     recall_at_3: float
     mrr: float
+    # 看名次的指标：照着推荐第一名走的玩家（matched）平均第几，没照着走的平均第几。
+    # placement_gain = 没照着走 − 照着走，越大越好。只看 Recall 会奖励「猜中玩家会怎么走」，
+    # 这个指标奖励「推荐的路线确实打得更好」。两者要一起看。
+    matched_avg_placement: float | None = None
+    unmatched_avg_placement: float | None = None
+    placement_gain: float | None = None
 
 
-def _metrics(ranks: list[int | None]) -> RankingMetrics:
-    n = len(ranks)
+def _metrics(results: list[tuple[int | None, int]]) -> RankingMetrics:
+    """results = [(真实阵容的排名, 该玩家的名次)]。"""
+    n = len(results)
     if not n:
         return RankingMetrics(0, 0.0, 0.0, 0.0)
+    ranks = [r for r, _ in results]
+    hit = [p for r, p in results if r == 1]
+    miss = [p for r, p in results if r != 1]
+    m_avg = round(sum(hit) / len(hit), 3) if hit else None
+    u_avg = round(sum(miss) / len(miss), 3) if miss else None
     return RankingMetrics(
         n=n,
         recall_at_1=round(sum(r == 1 for r in ranks) / n, 3),
         recall_at_3=round(sum(r is not None and r <= 3 for r in ranks) / n, 3),
         mrr=round(sum(1 / r for r in ranks if r) / n, 3),
+        matched_avg_placement=m_avg,
+        unmatched_avg_placement=u_avg,
+        placement_gain=round(u_avg - m_avg, 3) if hit and miss else None,
     )
 
 
@@ -80,31 +87,44 @@ def _rank_of(truth: int, ordered: list[int]) -> int | None:
 
 OVERLAP_GRID = (0.5, 1.0, 1.5, 2.0, 3.0, 5.0, 8.0)
 GOLD_GRID = (0.0, 0.5, 1.0, 2.0)
+LAMBDA_GRID = (0.0, 0.25, 0.5, 1.0, 2.0, 4.0, math.inf)
+
+# 排序器 = 函数(中期棋盘) -> 阵容编号按推荐顺序排好的列表
+Orderer = Callable[[GameState], list[int]]
 
 
-def _ranks(
-    library: list[Archetype],
-    boards: list[Board],
-    rules: ShopRules,
-    weights: RankerWeights | str | None,
-    k: int,
-    level: int,
-) -> list[int | None]:
-    """weights=None 只按版本强度排；"overlap" 只按重合度排。测试棋盘不像任何已知阵容时不计入。"""
-    by_strength = [c.comp_id for c in sorted(library, key=lambda c: c.shrunk_avg_placement)]
+def formula_orderer(library: list[Archetype], rules: ShopRules, weights: RankerWeights) -> Orderer:
+    return lambda s: [x.comp_id for x in score_comps(s, library, rules, weights, top_k=len(library))]
+
+
+def strength_orderer(library: list[Archetype]) -> Orderer:
+    order = [c.comp_id for c in sorted(library, key=lambda c: c.shrunk_avg_placement)]
+    return lambda s: order
+
+
+def overlap_orderer(library: list[Archetype], rules: ShopRules) -> Orderer:
+    return lambda s: [
+        x.comp_id
+        for x in sorted(score_comps(s, library, rules, top_k=len(library)), key=lambda x: -x.overlap)
+    ]
+
+
+def learned_orderer(model: LearnedRanker, library: list[Archetype], lam: float) -> Orderer:
+    def order(s: GameState) -> list[int]:
+        sc = model.scores(s, library, lam)
+        return sorted(sc, key=sc.get)
+
+    return order
+
+
+def _results(
+    orderer: Orderer, library: list[Archetype], boards: list[Board], k: int, level: int
+) -> list[tuple[int | None, int]]:
+    """测试棋盘不像任何已知阵容时不计入。"""
     out = []
     for b, truth in zip(boards, assign_comps(boards, library), strict=True):
-        if truth is None:
-            continue
-        if weights is None:
-            out.append(_rank_of(truth, by_strength))
-            continue
-        state = midgame_state(b, k, level)
-        if weights == "overlap":
-            scores = sorted(score_comps(state, library, rules, top_k=len(library)), key=lambda s: -s.overlap)
-        else:
-            scores = score_comps(state, library, rules, weights, top_k=len(library))
-        out.append(_rank_of(truth, [s.comp_id for s in scores]))
+        if truth is not None:
+            out.append((_rank_of(truth, orderer(midgame_state(b, k, level))), b.placement))
     return out
 
 
@@ -116,10 +136,25 @@ def tune_weights(
     for op in OVERLAP_GRID:
         for gp in GOLD_GRID:
             w = RankerWeights(overlap_penalty=op, gold_penalty_per_100=gp)
-            mrr = _metrics(_ranks(library, boards, rules, w, k, level)).mrr
+            mrr = _metrics(_results(formula_orderer(library, rules, w), library, boards, k, level)).mrr
             if mrr > best_mrr:
                 best, best_mrr = w, mrr
     return best
+
+
+def choose_lambda(sweep: dict[float, RankingMetrics], tolerance: float = 0.05) -> float:
+    """在「可达性」和「名次」之间取舍：在 MRR 不比最好的差 tolerance 的 λ 里，选名次增益最大的。
+
+    只追 MRR 会退化成「模仿高分段玩家」，只追名次增益会推荐走不成的阵容。
+    """
+    best_mrr = max(m.mrr for m in sweep.values())
+    ok = {lam: m for lam, m in sweep.items() if m.mrr >= best_mrr - tolerance}
+
+    def key(lam: float) -> tuple[float, float]:
+        gain = ok[lam].placement_gain
+        return (-99.0 if gain is None else gain, ok[lam].mrr)
+
+    return max(ok, key=key)
 
 
 def evaluate_comp_ranking(
@@ -128,6 +163,7 @@ def evaluate_comp_ranking(
     k: int = 4,
     level: int = 6,
     test_fraction: float = 0.2,
+    num_rounds: int = 200,
     **cluster_kw,
 ) -> dict:
     train, test = split_by_match(boards, test_fraction)
@@ -137,15 +173,28 @@ def evaluate_comp_ranking(
     def build(bs: list[Board]) -> list[Archetype]:
         return summarize(bs, merge_similar_clusters(bs, cluster_boards(bs, **cluster_kw)))
 
-    # 调参只能用训练集：再切出一块验证集，阵容库只用剩下的部分建，测试集全程不碰
+    # 调参只能用训练集：再切出一块验证集，阵容库和模型只用剩下的部分建，测试集全程不碰
     fit, valid = split_by_match(train, 0.25, salt="valid")
-    tuned = tune_weights(build(fit), valid, rules, k, level)
-    library = build(train)  # 系数选好后，用完整训练集重建阵容库做最终测试
-    rankers: dict[str, RankerWeights | str | None] = {
-        "full_default": RankerWeights(),
-        "full_tuned": tuned,
-        "strength": None,
-        "overlap": "overlap",
+    fit_library = build(fit)
+    tuned = tune_weights(fit_library, valid, rules, k, level)
+    fit_model = train_learned_ranker(fit, fit_library, num_rounds=num_rounds)
+    sweep = {
+        lam: _metrics(_results(learned_orderer(fit_model, fit_library, lam), fit_library, valid, k, level))
+        for lam in LAMBDA_GRID
+    }
+    lam = choose_lambda(sweep)
+
+    # 选好系数后，用完整训练集重建阵容库、重训模型，做最终测试
+    library = build(train)
+    model = train_learned_ranker(train, library, lam=lam, num_rounds=num_rounds)
+    orderers: dict[str, Orderer] = {
+        "formula_default": formula_orderer(library, rules, RankerWeights()),
+        "formula_tuned": formula_orderer(library, rules, tuned),
+        "strength": strength_orderer(library),
+        "overlap": overlap_orderer(library, rules),
+        "learned_reach_only": learned_orderer(model, library, math.inf),
+        "learned_outcome_only": learned_orderer(model, library, 0.0),
+        "learned": learned_orderer(model, library, lam),
     }
     return {
         "setup": {
@@ -155,9 +204,11 @@ def evaluate_comp_ranking(
             "midgame_units": k,
             "midgame_level": level,
             "tuned_weights": asdict(tuned),
+            "chosen_lambda": "inf" if math.isinf(lam) else lam,
+            "lambda_sweep_valid": {str(lam_): asdict(m) for lam_, m in sweep.items()},
         },
         "rankers": {
-            name: asdict(_metrics(_ranks(library, test, rules, w, k, level))) for name, w in rankers.items()
+            name: asdict(_metrics(_results(o, library, test, k, level))) for name, o in orderers.items()
         },
     }
 

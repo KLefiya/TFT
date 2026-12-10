@@ -20,18 +20,19 @@ echo "== 2/6 静态数据 + 装备合成表"
 uv run tft static || echo "静态数据下载失败（CommunityDragon 可能还没更新新赛季），继续"
 STATIC=$(ls -t ../data/static/set*_en_us.json 2>/dev/null | head -1 || true)
 
-echo "== 3/6 知识库（阵容聚类、效果估值、装备统计）"
+# 先评估再建知识库：build-knowledge 会用评估在验证集上选出的 λ
+echo "== 3/6 离线评估"
+uv run tft evaluate
+
+echo "== 4/6 知识库（阵容、效果估值、装备、学习型排序）"
 uv run tft build-knowledge
 
-echo "== 4/6 海克斯效果标签（需要 Anthropic 凭据，没有就跳过）"
+echo "== 5/6 海克斯效果标签（需要 Anthropic 凭据，没有就跳过）"
 if [[ -n "$STATIC" && ( -n "${ANTHROPIC_API_KEY:-}" || -n "$(command -v ant)" ) ]]; then
   uv run tft tag-augments "$STATIC" || echo "打标签失败，跳过（可之后单独重跑）"
 else
   echo "跳过：没有静态数据或 Anthropic 凭据"
 fi
-
-echo "== 5/6 离线评估"
-uv run tft evaluate
 
 echo "== 6/6 导出 Parquet"
 uv run tft export-parquet
