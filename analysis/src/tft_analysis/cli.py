@@ -210,6 +210,7 @@ def build_knowledge_cmd(
         mode = None
     typer.echo(f"学习型排序：{'不训练' if mode is None else mode}（{source}）")
     k = build_knowledge(Warehouse(s.db_path), tiers, patch, lam=mode, min_cluster_size=min_cluster_size)
+    k.save(s.knowledge_dir)
     typer.echo(f"阵容 {len(k.comps)} 个，已保存到 {s.knowledge_dir}")
     for a in k.comps[:15]:
         core = ", ".join(u.character_id for u in a.core_units[:6])
