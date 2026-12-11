@@ -234,11 +234,10 @@ def evaluate(
     out_dir: Path = typer.Option(Path("../data/eval")),
 ) -> None:
     """离线评估：阵容排序 vs 基线；有梯度表参照时再评估海克斯排序。结果写到 data/eval/。"""
-    import csv
     from datetime import UTC, datetime
 
     from .analytics.comps import latest_set, load_boards
-    from .analytics.evaluate import evaluate_augments_vs_reference, evaluate_comp_ranking
+    from .analytics.evaluate import evaluate_comp_ranking
     from .analytics.knowledge import Knowledge, units_per_cost
     from .analytics.patch_mix import mix_patches
     from .ranking.pool import ShopRules
@@ -254,15 +253,10 @@ def evaluate(
     rules = ShopRules(units_per_cost=units_per_cost(wh, latest_set(wh)))
     report: dict = {"comp_ranking": evaluate_comp_ranking(boards, rules, k=midgame_units)}
 
-    ref_path = s.knowledge_dir / "augment_reference.csv"  # 列：api_name,tier,source（人工抄的社区梯度表）
-    if ref_path.exists() and (s.knowledge_dir / "comps.json").exists():
-        k = Knowledge.load(s.knowledge_dir)
-        with ref_path.open(encoding="utf-8") as f:
-            ref = {r["api_name"]: r["tier"] for r in csv.DictReader(f)}
-        if k.effect_values and k.augment_tags:
-            report["augments_vs_reference"] = evaluate_augments_vs_reference(
-                k.augment_tags, k.effect_values, ref, k.augment_overrides
-            )
+    if (s.knowledge_dir / "comps.json").exists():
+        aug = _augment_check(Knowledge.load(s.knowledge_dir))
+        if aug:
+            report["augments_vs_tier_lists"] = aug
 
     out_dir.mkdir(parents=True, exist_ok=True)
     out = out_dir / f"eval_{datetime.now(UTC):%Y%m%d_%H%M%S}.json"
@@ -277,9 +271,88 @@ def evaluate(
             f"  名次增益 {gain if gain is not None else '—'}"
             f"  同起手增益 {same if same is not None else '—'}（覆盖 {m['same_start_coverage']:.0%}）"
         )
-    if "augments_vs_reference" in report:
-        typer.echo(f"海克斯 vs 梯度表：{report['augments_vs_reference']}")
+    if "augments_vs_tier_lists" in report:
+        _print_augment_check(report["augments_vs_tier_lists"])
     typer.echo(f"已保存 {out}")
+
+
+def _augment_check(k) -> dict | None:
+    from .analytics.augment_check import check_augments, load_strength_table, set_number_of
+
+    n = set_number_of(k.augment_catalog)
+    if not (n and k.augment_tags and k.effect_values):
+        return None
+    table = load_strength_table(k.augment_catalog, n)
+    if not table:
+        return None
+    return check_augments(k.augment_tags, k.effect_values, k.augment_catalog, table, k.augment_overrides)
+
+
+def _print_augment_check(r: dict) -> None:
+    def fmt(x: dict) -> str:
+        return f"{x['spearman'] if x['spearman'] is not None else '—'}（{x['n']} 个）"
+
+    typer.echo(f"海克斯 {r['augments']} 个，有标签 {r['tagged']} 个，其中全局分为 0 的 {r['zero_score']} 个")
+    typer.echo("榜单之间的 Spearman（天花板）：")
+    for pair, x in r["between_sources"].items():
+        typer.echo(f"  {pair:<24} {fmt(x)}")
+    typer.echo("我们 vs 榜单（全部 / 白银 / 黄金 / 棱彩）：")
+    for src, x in r["vs_source"].items():
+        br = " / ".join(fmt(x["by_rarity"][k]) for k in ("silver", "gold", "prismatic"))
+        typer.echo(f"  {src:<10} {fmt(x)}  |  {br}")
+    typer.echo("和共识分歧最大的（人工覆盖表候选，百分位 0 = 最强）：")
+    for d in r["disagreements"]:
+        flag = "  仅战斗属性" if d["unmodeled_only"] else ""
+        typer.echo(
+            f"  {d['name']:<32} 我们 {d['ours_pct']:.2f}（{d['ours_delta']:+.3f}）"
+            f"  共识 {d['consensus_pct']:.2f}（档 {d['consensus_tier']}）{flag}"
+        )
+
+
+@app.command("check-augments")
+def check_augments_cmd(out_dir: Path = typer.Option(Path("../data/eval"))) -> None:
+    """海克斯排序 vs 公开强度榜（只读知识库，不碰对局数据，几秒跑完）。"""
+    from datetime import UTC, datetime
+
+    from .analytics.knowledge import Knowledge
+
+    s = Settings()
+    r = _augment_check(Knowledge.load(s.knowledge_dir))
+    if r is None:
+        typer.echo("知识库里缺海克斯目录 / 标签 / 效果估值，或者没有这个赛季的强度参考表")
+        raise typer.Exit(1)
+    _print_augment_check(r)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out = out_dir / f"augments_{datetime.now(UTC):%Y%m%d_%H%M%S}.json"
+    out.write_text(json.dumps(r, ensure_ascii=False, indent=1), encoding="utf-8")
+    typer.echo(f"已保存 {out}")
+
+
+@app.command()
+def smoke(
+    write: Path | None = typer.Option(None, help="把演示对局写成事件文件，之后可用 tft send-replay 发给面板"),
+    seed: int = 0,
+) -> None:
+    """端到端自检：用真实知识库造一局演示对局喂给服务，检查面板每一栏都有内容（几秒，不联网）。"""
+    from .analytics.knowledge import Knowledge
+    from .service.smoke import demo_events, run_smoke
+
+    k = Knowledge.load(Settings().knowledge_dir)
+    events = demo_events(k, seed)
+    if write:
+        write.write_text(
+            "\n".join(json.dumps(e, ensure_ascii=False) for e in events) + "\n", encoding="utf-8"
+        )
+        typer.echo(f"演示对局 {len(events)} 条事件已写到 {write}")
+    rep = run_smoke(k, events)
+    for name, text in rep.sections.items():
+        typer.echo(f"【{name}】{text}")
+    if rep.problems:
+        typer.echo("发现的问题：")
+        for p in rep.problems:
+            typer.echo(f"  - {p}")
+        raise typer.Exit(1)
+    typer.echo("全部通过")
 
 
 @app.command("tag-augments")

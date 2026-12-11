@@ -24,18 +24,12 @@ from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
 
-from scipy.stats import spearmanr
-
-from ..augments.effects import AugmentTags
-from ..augments.ranker import score_augment
-from ..augments.valuation import EffectValues, assign_comps
+from ..augments.valuation import assign_comps
 from ..ranking.comp_ranker import RankerWeights, score_comps
 from ..ranking.learned import LearnedRanker, midgame_state, train_learned_ranker
 from ..ranking.pool import ShopRules
 from ..state.game_state import GameState
 from .comps import Archetype, Board, cluster_boards, merge_similar_clusters, summarize
-
-TIER_SCORE = {"S": 1, "A": 2, "B": 3, "C": 4, "D": 5}
 
 
 def split_by_match(
@@ -259,25 +253,3 @@ def evaluate_comp_ranking(
             name: asdict(_metrics(_results(o, library, test, k, level))) for name, o in orderers.items()
         },
     }
-
-
-def evaluate_augments_vs_reference(
-    tags: dict[str, AugmentTags],
-    values: EffectValues,
-    reference: dict[str, str],
-    overrides: dict[str, dict] | None = None,
-) -> dict:
-    """和社区梯度表（api_name -> S/A/B/C/D）比 Spearman 相关。
-
-    用全局效果价值打分（不依赖具体局面），因为梯度表本身也是「平均情况」下的排序。
-    相关系数为正且越接近 1，说明我们的排序和社区共识越一致。
-    """
-    pairs = [
-        (score_augment(tags[a], [], values, overrides).delta_placement, TIER_SCORE[t.upper()])
-        for a, t in reference.items()
-        if a in tags and t.upper() in TIER_SCORE
-    ]
-    if len(pairs) < 3:
-        return {"n": len(pairs), "spearman": None}
-    rho = spearmanr([p[0] for p in pairs], [p[1] for p in pairs]).statistic
-    return {"n": len(pairs), "spearman": None if math.isnan(rho) else round(float(rho), 3)}
