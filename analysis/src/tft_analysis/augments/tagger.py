@@ -31,7 +31,7 @@ from .effects import AugmentTagBatch, AugmentTags
 log = logging.getLogger(__name__)
 
 MODEL = "claude-opus-5-5"
-GEMINI_MODEL = "gemini-flash-latest"  # 别名，始终指向当前的 Flash；具体版本号会下线
+GEMINI_MODEL = "gemini-4-neon"
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 BATCH_SIZE = 20
 RETRIES = 5

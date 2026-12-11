@@ -33,7 +33,7 @@ class Settings(BaseSettings):
     explain_model: str = "claude-opus-5-5"
     # 海克斯打标签：设置了 Gemini Key 就用 Gemini，否则用 Claude
     gemini_api_key: SecretStr | None = None
-    gemini_model: str = "gemini-flash-latest"
+    gemini_model: str = "gemini-4-neon"
 
     # 采集参数
     min_tier: str = "MASTER"  # 默认只采大师及以上
