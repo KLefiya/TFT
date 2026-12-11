@@ -243,3 +243,21 @@ def test_xp_over_time_scales_with_rounds():
     v = EffectValues(per_level=-1.0)
     once = effect_value(Effect(kind="xp_now", amount=2), None, v)
     assert effect_value(Effect(kind="xp_over_time", amount=2, rounds=5), None, v) == 5 * once
+
+
+def test_tagger_retries_failed_batches_in_later_rounds(tmp_path):
+    import httpx
+
+    catalog = [{"api_name": n, "name": n, "desc": "Gain 1 gold."} for n in ("A", "B")]
+    results = iter([httpx.RemoteProtocolError("drop"), None])  # 第一轮断线，第二轮返回空，第三轮成功
+
+    def backend(prompt):
+        r = next(results, "ok")
+        if isinstance(r, Exception):
+            raise r
+        if r is None:
+            return None
+        return AugmentTagBatch(augments=[_tags(n, Effect(kind="gold_now", amount=1)) for n in ("A", "B")])
+
+    tags = tag_augments(catalog, tmp_path / "t.json", backend=backend)
+    assert set(tags) == {"A", "B"}
