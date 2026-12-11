@@ -4,23 +4,34 @@
 每过一个阶段再获得 1 个散件"）。人工写规则解析不现实，LLM 读这种说明书又快又准。
 为什么离线：标签只依赖海克斯描述，一个版本只需打一次，结果缓存到文件；实时链路完全不调 LLM 打分。
 
-用法：catalog（api_name、name、desc）-> 每批 20 个发给 Claude，要求按 AugmentTagBatch 结构返回
-（结构化输出，SDK 用 pydantic 校验）。已经打过标签的海克斯会跳过，所以可以反复运行。
-需要 Anthropic 凭据：`ant auth login`，或者设置环境变量 ANTHROPIC_API_KEY。
+用法：catalog（api_name、name、desc）-> 每批 20 个发给 LLM，要求按 AugmentTagBatch 结构返回
+（结构化输出，再用 pydantic 校验）。已经打过标签的海克斯会跳过，所以可以反复运行。
+
+两种后端，任务和提示词完全一样，只是调用方式不同：
+- Claude（默认）：需要 `ant auth login` 或环境变量 ANTHROPIC_API_KEY。
+- Gemini：在 .env 里设置 TFT_GEMINI_API_KEY（Google AI Studio 免费申请）。设置了就自动用它。
+这是一个结构清楚的信息抽取任务，换模型不影响下游：标签格式由 AugmentTagBatch 固定，
+不合格的输出会被 pydantic 拒掉，下次重试。
 """
 
 from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
+
+import httpx
+from pydantic import ValidationError
 
 from .effects import AugmentTagBatch, AugmentTags
 
 log = logging.getLogger(__name__)
 
 MODEL = "claude-opus-5-5"
+GEMINI_MODEL = "gemini-flash-latest"  # 别名，始终指向当前的 Flash；具体版本号会下线
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 BATCH_SIZE = 20
 
 SYSTEM_PROMPT = """你是云顶之弈（TFT）的规则分析助手。你会收到一批海克斯（augment）的 API 名和英文描述，
@@ -70,15 +81,77 @@ def normalize_traits(t: AugmentTags, traits: list[dict]) -> AugmentTags:
     return t.model_copy(update={"effects": effects})
 
 
+def claude_backend(client: Any | None = None) -> Callable[[str], AugmentTagBatch | None]:
+    """返回一个「发一批、拿结构化结果」的函数。client 可注入（测试用假的）。"""
+    if client is None:
+        import anthropic
+
+        client = anthropic.Anthropic()
+
+    def call(prompt: str) -> AugmentTagBatch | None:
+        response = client.messages.parse(
+            model=MODEL,
+            max_tokens=16000,
+            system=SYSTEM_PROMPT,
+            output_config={"effort": "low"},  # 信息抽取任务，低 effort 足够
+            messages=[{"role": "user", "content": prompt}],
+            output_format=AugmentTagBatch,
+        )
+        if response.stop_reason != "end_turn":
+            log.warning("这一批没有拿到有效结果（stop_reason=%s）", response.stop_reason)
+            return None
+        return response.parsed_output
+
+    return call
+
+
+def gemini_backend(
+    api_key: str, model: str = GEMINI_MODEL, transport: httpx.BaseTransport | None = None
+) -> Callable[[str], AugmentTagBatch | None]:
+    """Gemini 的 REST 接口：用 responseJsonSchema 要求按 AugmentTagBatch 的 JSON Schema 输出。
+    直接用 httpx 调，不引入 Google 的 SDK（项目里已经有 httpx）。
+    Key 放在请求头里，不进 URL，避免出现在日志里。"""
+    http = httpx.Client(timeout=300, transport=transport)
+
+    def call(prompt: str) -> AugmentTagBatch | None:
+        r = http.post(
+            GEMINI_URL.format(model=model),
+            headers={"x-goog-api-key": api_key},
+            json={
+                "systemInstruction": {"parts": [{"text": SYSTEM_PROMPT}]},
+                "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+                "generationConfig": {
+                    "responseMimeType": "application/json",
+                    "responseJsonSchema": AugmentTagBatch.model_json_schema(),
+                },
+            },
+        )
+        r.raise_for_status()
+        cand = (r.json().get("candidates") or [{}])[0]
+        if cand.get("finishReason") != "STOP":
+            log.warning("这一批没有拿到有效结果（finishReason=%s）", cand.get("finishReason"))
+            return None
+        text = "".join(p.get("text", "") for p in cand.get("content", {}).get("parts", []))
+        try:
+            return AugmentTagBatch.model_validate_json(text)
+        except ValidationError as e:
+            log.warning("返回的 JSON 不符合格式（%d 处错误），跳过", e.error_count())
+            return None
+
+    return call
+
+
 def tag_augments(
     catalog: list[dict],
     cache_path: Path,
     client: Any | None = None,
     traits: list[dict] | None = None,
+    backend: Callable[[str], AugmentTagBatch | None] | None = None,
 ) -> dict[str, AugmentTags]:
     """给 catalog 里还没有标签的海克斯打标签，返回全部标签（含缓存）。
 
-    client 可以注入（测试时用假的）；不传则创建默认的 Anthropic 客户端。
+    backend：一个「prompt -> AugmentTagBatch 或 None」的函数（claude_backend / gemini_backend）。
+    不传则用 Claude；client 是给 Claude 后端注入的客户端（测试时用假的）。
     traits：静态数据里的羁绊列表（api_name、name），用来把显示名换成 API 名。
     """
     traits = traits or []
@@ -87,32 +160,17 @@ def tag_augments(
     todo = [a for a in catalog if a["api_name"] not in tags and a.get("desc")]
     if not todo:
         return tags
-    if client is None:
-        import anthropic
-
-        client = anthropic.Anthropic()
+    call = backend or claude_backend(client)
 
     for batch in _batches(todo, BATCH_SIZE):
         listing = "\n".join(f"- {a['api_name']}（{a.get('name') or ''}）：{a['desc']}" for a in batch)
-        response = client.messages.parse(
-            model=MODEL,
-            max_tokens=16000,
-            system=SYSTEM_PROMPT,
-            output_config={"effort": "low"},  # 信息抽取任务，低 effort 足够
-            messages=[
-                {
-                    "role": "user",
-                    "content": f"羁绊对照表（API 名 = 显示名）：\n{trait_table or '（无）'}\n\n"
-                    f"请为以下海克斯打标签：\n{listing}",
-                }
-            ],
-            output_format=AugmentTagBatch,
+        parsed = call(
+            f"羁绊对照表（API 名 = 显示名）：\n{trait_table or '（无）'}\n\n请为以下海克斯打标签：\n{listing}"
         )
-        if response.stop_reason != "end_turn" or response.parsed_output is None:
-            log.warning("这一批没有拿到有效结果（stop_reason=%s），跳过，下次重试", response.stop_reason)
-            continue
+        if parsed is None:
+            continue  # 下次运行重试
         wanted = {a["api_name"] for a in batch}
-        for t in response.parsed_output.augments:
+        for t in parsed.augments:
             if t.api_name in wanted:  # 只收我们问的，防止模型编出不存在的海克斯
                 tags[t.api_name] = normalize_traits(t, traits)
         save_tags(tags, cache_path)  # 每批都落盘，中断后不浪费已经花的钱
