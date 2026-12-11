@@ -21,6 +21,7 @@ import json
 import logging
 from collections import Counter, defaultdict
 from dataclasses import asdict, dataclass, field
+from datetime import datetime
 from pathlib import Path
 
 import numpy as np
@@ -46,6 +47,8 @@ class Board:
     units: list[tuple[str, int, int | None, list[str]]]  # (character_id, star, rarity, items)
     traits: dict[str, float]  # 羁绊名 -> 激活程度（tier_current / tier_total），用于聚类
     trait_tiers: dict[str, int] = field(default_factory=dict)  # 羁绊名 -> 当前激活档位，用于定价
+    patch: str | None = None  # 推断出的版本号，用于新旧版本混合
+    played_at: datetime | None = None
 
 
 @dataclass
@@ -99,7 +102,7 @@ def load_boards(
     tier_filter = "WHERE " + " AND ".join(conds)
     rows = wh.con.execute(
         f"""
-        SELECT p.match_id, p.puuid, p.placement, p.level,
+        SELECT p.match_id, p.puuid, p.placement, p.level, m.patch, m.game_datetime,
                list(struct_pack(c := u.character_id, s := u.star, r := u.rarity, i := u.items)
                     ORDER BY u.slot) AS units
         FROM participants_with_tier p
@@ -127,8 +130,10 @@ def load_boards(
             units=[(u["c"], u["s"] or 1, u["r"], list(u["i"] or [])) for u in units],
             traits=traits.get((mid, puuid), {}),
             trait_tiers=tiers.get((mid, puuid), {}),
+            patch=patch,
+            played_at=played_at,
         )
-        for mid, puuid, placement, level, units in rows
+        for mid, puuid, placement, level, patch, played_at, units in rows
     ]
 
 
