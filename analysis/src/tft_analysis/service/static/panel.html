@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TFT 决策助手</title>
+<!--
+  推荐面板：连上本地服务的 /ws，收到 snapshot / update / explanation 就重新渲染。
+  不需要构建工具，一个文件就是全部。将来的 Overwolf 窗口直接加载这个页面即可，
+  所以客户端只剩「翻译游戏事件」一件事。
+  所有数字都来自服务端的模型，页面只负责排版，不做任何计算。
+-->
+<style>
+  :root {
+    --bg: #0f1218; --card: #181d26; --line: #2a3140; --text: #e6e9ef; --muted: #8b93a5;
+    --good: #3fb37f; --warn: #e0a43a; --bad: #e0605a; --accent: #5b8def;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 14px/1.5 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
+  header { display: flex; gap: 16px; align-items: center; padding: 10px 16px;
+           border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--bg); }
+  header h1 { font-size: 15px; margin: 0 8px 0 0; }
+  .stat { color: var(--muted); } .stat b { color: var(--text); font-weight: 600; }
+  #conn { margin-left: auto; font-size: 12px; padding: 2px 8px; border-radius: 10px; background: var(--line); }
+  #conn.on { background: rgba(63,179,127,.2); color: var(--good); }
+  main { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; padding: 12px 16px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
+  section h2 { font-size: 13px; color: var(--muted); margin: 0 0 8px; font-weight: 600; }
+  .empty { color: var(--muted); font-size: 13px; }
+  .row { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); }
+  .row:first-of-type { border-top: 0; }
+  .name { font-weight: 600; }
+  .sub { color: var(--muted); font-size: 12px; }
+  .num { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+  .tag { display: inline-block; white-space: nowrap; font-size: 12px; padding: 1px 6px; border-radius: 10px; margin-left: 6px; }
+  .tag.buy { background: rgba(63,179,127,.2); color: var(--good); }
+  .tag.maybe { background: rgba(224,164,58,.18); color: var(--warn); }
+  .tag.skip { background: var(--line); color: var(--muted); }
+  .banner { font-size: 18px; font-weight: 700; }
+  #pivot { border-color: var(--warn); }
+  #pivot h2 { color: var(--warn); }
+  .shop { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .slot { border: 1px solid var(--line); border-radius: 6px; padding: 6px; text-align: center; min-height: 64px; }
+  .slot.buy { border-color: var(--good); }
+  .slot .name { font-size: 13px; word-break: break-all; }
+  .explain { margin-top: 8px; padding: 8px; border-left: 3px solid var(--accent); background: rgba(91,141,239,.08); }
+  .cols { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .cols h3 { font-size: 12px; color: var(--muted); margin: 0 0 4px; }
+  ol { margin: 0; padding-left: 18px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>TFT 决策助手</h1>
+  <span class="stat">阶段 <b id="stage">-</b></span>
+  <span class="stat">金币 <b id="gold">-</b></span>
+  <span class="stat">等级 <b id="level">-</b></span>
+  <span class="stat">血量 <b id="hp">-</b></span>
+  <span id="conn">未连接</span>
+</header>
+<main>
+  <section id="economy"><h2>这回合</h2><div class="body"></div></section>
+  <section id="pivot" hidden><h2>转型提醒</h2><div class="body"></div></section>
+  <section id="comps"><h2>推荐阵容</h2><div class="body"></div></section>
+  <section id="shop"><h2>商店</h2><div class="body"></div></section>
+  <section id="items"><h2>装备</h2><div class="body"></div></section>
+  <section id="augments"><h2>海克斯</h2><div class="body"></div></section>
+</main>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+// 弈子 ID 形如 TFT19_Galio：界面上只显示最后一段
+const unit = (id) => esc(String(id ?? "").split("_").pop());
+const pct = (x) => (x == null ? "-" : Math.round(x * 100) + "%");
+const fix = (x, d = 2) => (x == null ? "-" : Number(x).toFixed(d));
+const body = (id) => $(id).querySelector(".body");
+const empty = (text) => `<div class="empty">${text}</div>`;
+
+let rec = {};
+
+const ECON = { level: "升级", roll: "D 牌", roll_down: "梭哈 D 牌", save: "存钱" };
+const SHOP = { buy: "买", maybe: "可买", skip: "不用" };
+
+function renderState(s) {
+  $("stage").textContent = s.stage ? `${s.stage}-${s.round}` : "-";
+  $("gold").textContent = s.gold;
+  $("level").textContent = s.level;
+  $("hp").textContent = s.hp;
+}
+
+function renderEconomy(e) {
+  body("economy").innerHTML = e
+    ? `<div class="banner">${ECON[e.action] ?? esc(e.action)}</div>
+       <div>${esc(e.reason)}</div>
+       <div class="sub">${e.style === "reroll" ? "赌狗阵容" : "运营阵容"} · 目标 ${e.target_level} 级 · 在 ${e.roll_level} 级 D 牌 · 利息 +${e.interest}</div>`
+    : empty("等待阵容推荐");
+}
+
+function renderPivot(p) {
+  $("pivot").hidden = !p;
+  if (!p) return;
+  body("pivot").innerHTML = `
+    <div class="name">${esc(p.current)} → ${esc(p.target)}</div>
+    <div>预计名次 ${fix(p.current_placement)} → ${fix(p.target_placement)}（好 ${fix(p.gain)} 名）</div>
+    <div class="sub">还缺 ${p.target_missing} 张核心卡，约 ${p.target_gold} 金币${p.late ? " · 已到后期，转型代价大" : ""}</div>`;
+}
+
+function renderComps(comps) {
+  if (!comps?.length) return (body("comps").innerHTML = empty("还没有推荐"));
+  body("comps").innerHTML = comps.map((c, i) => {
+    const ev = c.evidence || {};
+    const missing = (c.missing || []).slice(0, 4).map((m) => `${unit(m.character_id)}×${m.need_copies}`).join(" ");
+    const extra = ev.reach_prob != null ? ` · 走成概率 ${pct(ev.reach_prob)}` : "";
+    return `<div class="row"><div>
+        <div class="name">${i + 1}. ${esc(c.name)}</div>
+        <div class="sub">重合 ${pct(c.overlap)}${extra}${missing ? " · 缺 " + missing : ""}</div>
+      </div><div class="num"><div>预计 ${fix(c.est_placement)} 名</div><div class="sub">约 ${Math.round(c.expected_gold)} 金</div></div></div>`;
+  }).join("");
+}
+
+function renderShop(shop) {
+  if (!shop?.length) return (body("shop").innerHTML = empty("商店是空的"));
+  const slots = Array(5).fill(null);
+  for (const a of shop) slots[a.slot] = a;
+  body("shop").innerHTML = `<div class="shop">${slots.map((a) => a
+    ? `<div class="slot ${a.action}"><div class="name">${unit(a.character_id)}</div>
+         <span class="tag ${a.action}">${a.upgrades ? "升星" : SHOP[a.action]}</span>
+         ${a.for_comp ? `<div class="sub">${esc(a.for_comp)}</div>` : ""}</div>`
+    : `<div class="slot"></div>`).join("")}</div>`;
+}
+
+function renderItems(plan) {
+  if (!plan) return (body("items").innerHTML = empty("没有装备数据"));
+  const acts = (plan.actions || []).map((a) => `<div class="row"><div>
+      <div class="name">${unit(a.item)} → ${unit(a.character_id)}</div>
+      <div class="sub">${a.components?.length ? a.components.map(unit).join(" + ") : "已是成装"} · ${pct(a.frequency)} 的人这么做</div>
+    </div><div class="num">${fix(a.score)}</div></div>`).join("");
+  const targets = Object.entries(plan.targets || {}).filter(([, its]) => its.length).map(([c, its]) =>
+    `<div class="sub">${unit(c)}：${its.map(unit).join("、")}</div>`).join("");
+  body("items").innerHTML = (acts || empty("手上没有能合的散件")) +
+    (targets ? `<div style="margin-top:8px">毕业装备${targets}</div>` : "");
+}
+
+function renderAugments() {
+  const opts = rec.augment_options, pre = rec.augment_preranking, exp = rec.augment_explanation;
+  if (opts?.length) {
+    body("augments").innerHTML = opts.map((a, i) => `<div class="row">
+        <div class="name">${i + 1}. ${esc(a.name || a.api_name)}${a.unmodeled ? '<span class="tag skip">无数据</span>' : ""}</div>
+        <div class="num">${a.delta_placement > 0 ? "+" : ""}${fix(a.delta_placement)} 名</div></div>`).join("") +
+      (exp ? `<div class="explain">${esc(exp.text)}</div>` : "");
+  } else if (pre) {
+    const names = { silver: "银", gold: "金", prismatic: "彩" };
+    body("augments").innerHTML = `<div class="cols">${Object.entries(pre).map(([col, list]) =>
+      `<div><h3>${names[col] ?? esc(col)}</h3><ol>${list.slice(0, 5).map((a) => `<li>${esc(a.name || a.api_name)}</li>`).join("")}</ol></div>`).join("")}</div>`;
+  } else {
+    body("augments").innerHTML = empty("没有海克斯数据");
+  }
+}
+
+function renderAll() {
+  renderEconomy(rec.economy);
+  renderPivot(rec.pivot);
+  renderComps(rec.comps);
+  renderShop(rec.shop);
+  renderItems(rec.items);
+  renderAugments();
+}
+
+function connect() {
+  const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
+  ws.onopen = () => { $("conn").textContent = "已连接"; $("conn").className = "on"; };
+  ws.onclose = () => { $("conn").textContent = "重连中…"; $("conn").className = ""; setTimeout(connect, 1000); };
+  ws.onmessage = (ev) => {
+    const msg = JSON.parse(ev.data);
+    if (msg.type === "snapshot" || msg.type === "update") {
+      renderState(msg.state);
+      rec = msg.recommendations || {};
+      renderAll();
+    } else if (msg.type === "explanation" && msg.target === "augment_options") {
+      rec.augment_explanation = { text: msg.text, source: "llm" };
+      renderAugments();
+    }
+  };
+}
+renderAll();
+connect();
+</script>
+</body>
+</html>

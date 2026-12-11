@@ -18,6 +18,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse
 from pydantic import ValidationError
 
 from ..analytics.knowledge import Knowledge
@@ -163,6 +164,11 @@ def create_app(
     session = GameSession(knowledge, explainer)
     app.state.session = session
 
+    @app.get("/", include_in_schema=False)
+    def panel() -> FileResponse:
+        """推荐面板：浏览器打开 http://127.0.0.1:8000/ 即可，将来 Overwolf 窗口也加载这个页面。"""
+        return FileResponse(Path(__file__).parent / "static" / "panel.html")
+
     @app.get("/health")
     def health() -> dict:
         return {"ok": True}
@@ -176,7 +182,13 @@ def create_app(
         await ws.accept()
         session.clients.add(ws)
         # 新连接先拿到一份完整状态，避免窗口打开时是空白
-        await ws.send_json({"type": "snapshot", "state": session.state.model_dump(mode="json")})
+        await ws.send_json(
+            {
+                "type": "snapshot",
+                "state": session.state.model_dump(mode="json"),
+                "recommendations": session.recommendations,
+            }
+        )
         try:
             while True:
                 raw = await ws.receive_text()
