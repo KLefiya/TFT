@@ -145,21 +145,34 @@ def gemini_backend(
                 "responseJsonSchema": AugmentTagBatch.model_json_schema(),
             },
         }
-        # 免费额度下 503（模型繁忙）和 429（限流）很常见：等一会儿重试；
-        # 重试完还不行就跳过这一批（下次运行会补上），不让一批的失败中断整个运行
+        # Gemini 的接口默认就不稳定：503（模型繁忙）、429（限流）、连接被断开、超时都很常见。
+        # 一律等一会儿重试；重试完还不行就跳过这一批（tag_augments 会再补一轮），
+        # 不让一批的失败中断整个运行。只有 400/401/403 这类「请求本身有问题」才直接报错。
+        r: httpx.Response | None = None
+        problem = ""
         for attempt in range(RETRIES + 1):
-            r = http.post(GEMINI_URL.format(model=model), headers={"x-goog-api-key": api_key}, json=body)
-            if r.status_code not in RETRY_STATUS:
-                break
+            try:
+                r = http.post(GEMINI_URL.format(model=model), headers={"x-goog-api-key": api_key}, json=body)
+                if r.status_code not in RETRY_STATUS:
+                    break
+                problem = f"返回 {r.status_code}"
+            except httpx.TransportError as e:  # 断开连接、超时、连不上
+                r = None
+                problem = f"连接出错（{type(e).__name__}）"
             if attempt < RETRIES:
                 wait = backoff * 2**attempt
-                log.info("Gemini 返回 %d，%.0f 秒后重试（%d/%d）", r.status_code, wait, attempt + 1, RETRIES)
+                log.info("Gemini %s，%.0f 秒后重试（%d/%d）", problem, wait, attempt + 1, RETRIES)
                 sleep(wait)
-        if r.status_code in RETRY_STATUS:
-            log.warning("Gemini 一直返回 %d，这一批先跳过，下次运行重试", r.status_code)
+        else:
+            log.warning("Gemini 一直%s，这一批先跳过，稍后重试", problem)
             return None
+        assert r is not None
         r.raise_for_status()
-        cand = (r.json().get("candidates") or [{}])[0]
+        try:
+            cand = (r.json().get("candidates") or [{}])[0]
+        except ValueError:
+            log.warning("Gemini 返回的不是 JSON，跳过这一批")
+            return None
         if cand.get("finishReason") != "STOP":
             log.warning("这一批没有拿到有效结果（finishReason=%s）", cand.get("finishReason"))
             return None
@@ -180,6 +193,7 @@ def tag_augments(
     traits: list[dict] | None = None,
     backend: Callable[[str], AugmentTagBatch | None] | None = None,
     units: list[dict] | None = None,
+    passes: int = 3,
 ) -> dict[str, AugmentTags]:
     """给 catalog 里还没有标签的海克斯打标签，返回全部标签（含缓存）。
 
@@ -187,6 +201,7 @@ def tag_augments(
     不传则用 Claude；client 是给 Claude 后端注入的客户端（测试时用假的）。
     traits：静态数据里的羁绊列表（api_name、name），用来把显示名换成 API 名。
     units：静态数据里的弈子列表（name、cost），让模型给「送指定弈子」填费用。
+    passes：最多跑几轮；后端返回 None 的批次留到下一轮补打。
     """
     traits = traits or []
     trait_table = "\n".join(f"- {t['api_name']} = {t.get('name') or ''}" for t in traits)
@@ -194,23 +209,32 @@ def tag_augments(
         sorted(f"{u['name']}={u['cost']}" for u in units or [] if u.get("name") and u.get("cost"))
     )
     tags = load_tags(cache_path)
-    todo = [a for a in catalog if a["api_name"] not in tags and a.get("desc")]
-    if not todo:
-        return tags
-    call = backend or claude_backend(client)
+    call = None
 
-    for batch in _batches(todo, BATCH_SIZE):
-        listing = "\n".join(f"- {a['api_name']}（{a.get('name') or ''}）：{a['desc']}" for a in batch)
-        parsed = call(
-            f"羁绊对照表（API 名 = 显示名）：\n{trait_table or '（无）'}\n\n"
-            f"弈子费用表：{unit_table or '（无）'}\n\n请为以下海克斯打标签：\n{listing}"
-        )
-        if parsed is None:
-            continue  # 下次运行重试
-        wanted = {a["api_name"] for a in batch}
-        for t in parsed.augments:
-            if t.api_name in wanted:  # 只收我们问的，防止模型编出不存在的海克斯
-                tags[t.api_name] = normalize_traits(t, traits)
-        save_tags(tags, cache_path)  # 每批都落盘，中断后不浪费已经花的钱
-        log.info("已打标签 %d/%d", len(tags), len(catalog))
+    # 被跳过的批次（接口断开、繁忙、格式不对）在同一次运行里再补几轮，不用手动重跑
+    for round_no in range(1, passes + 1):
+        todo = [a for a in catalog if a["api_name"] not in tags and a.get("desc")]
+        if not todo:
+            break
+        if round_no > 1:
+            log.info("还有 %d 个没打上标签，第 %d 轮补打", len(todo), round_no)
+        call = call or backend or claude_backend(client)
+        for batch in _batches(todo, BATCH_SIZE):
+            listing = "\n".join(f"- {a['api_name']}（{a.get('name') or ''}）：{a['desc']}" for a in batch)
+            parsed = call(
+                f"羁绊对照表（API 名 = 显示名）：\n{trait_table or '（无）'}\n\n"
+                f"弈子费用表：{unit_table or '（无）'}\n\n请为以下海克斯打标签：\n{listing}"
+            )
+            if parsed is None:
+                continue  # 下一轮再试
+            wanted = {a["api_name"] for a in batch}
+            for t in parsed.augments:
+                if t.api_name in wanted:  # 只收我们问的，防止模型编出不存在的海克斯
+                    tags[t.api_name] = normalize_traits(t, traits)
+            save_tags(tags, cache_path)  # 每批都落盘，中断后不浪费已经花的钱
+            log.info("已打标签 %d/%d", len(tags), len(catalog))
+    else:
+        left = sum(1 for a in catalog if a["api_name"] not in tags and a.get("desc"))
+        if left:
+            log.warning("补了 %d 轮还有 %d 个没打上标签，再运行一次会只补这些", passes, left)
     return tags

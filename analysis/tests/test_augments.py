@@ -225,6 +225,64 @@ def test_gemini_backend_retries_busy_then_skips():
     assert busy("p") is None and len(waits) == RETRIES
 
 
+def test_gemini_backend_survives_disconnects():
+    import httpx
+
+    from tft_analysis.augments.tagger import RETRIES, gemini_backend
+
+    ok = AugmentTagBatch(augments=[_tags("A", Effect(kind="gold_now", amount=1))]).model_dump_json()
+    errors = iter(
+        [httpx.RemoteProtocolError("Server disconnected"), httpx.ReadTimeout("slow"), httpx.ConnectError("x")]
+    )
+
+    def handler(req):
+        err = next(errors, None)
+        if err is not None:
+            raise err
+        return httpx.Response(
+            200, json={"candidates": [{"finishReason": "STOP", "content": {"parts": [{"text": ok}]}}]}
+        )
+
+    waits = []
+    call = gemini_backend("k", transport=httpx.MockTransport(handler), backoff=1, sleep=waits.append)
+    assert call("p").augments[0].api_name == "A" and waits == [1, 2, 4]
+
+    # 一直断开：重试完返回 None，不抛异常
+    def always_drop(req):
+        raise httpx.RemoteProtocolError("Server disconnected")
+
+    waits.clear()
+    dead = gemini_backend("k", transport=httpx.MockTransport(always_drop), sleep=waits.append)
+    assert dead("p") is None and len(waits) == RETRIES
+
+
+def test_tag_augments_refills_skipped_batches_in_same_run(tmp_path):
+    from tft_analysis.augments.tagger import BATCH_SIZE
+
+    catalog = [{"api_name": f"A{i}", "name": f"A{i}", "desc": "Gain 1 gold."} for i in range(BATCH_SIZE * 2)]
+    calls = []
+
+    def flaky(prompt):  # 第一轮第二批失败，第二轮补上
+        calls.append(prompt)
+        if len(calls) == 2:
+            return None
+        names = [a["api_name"] for a in catalog if f"- {a['api_name']}（" in prompt]
+        return AugmentTagBatch(augments=[_tags(n, Effect(kind="gold_now", amount=1)) for n in names])
+
+    tags = tag_augments(catalog, tmp_path / "t.json", backend=flaky)
+    assert len(tags) == len(catalog) and len(calls) == 3
+
+    # 一直失败：跑满 passes 轮后正常返回，不抛异常
+    never = []
+    out = tag_augments(
+        [{"api_name": "Z", "name": "Z", "desc": "x"}],
+        tmp_path / "z.json",
+        backend=lambda p: never.append(p),
+        passes=2,
+    )
+    assert out == {} and len(never) == 2
+
+
 def test_large_gold_over_time_without_rounds_counts_once():
     from tft_analysis.augments.ranker import effect_value
 
