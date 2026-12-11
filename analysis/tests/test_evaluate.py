@@ -82,3 +82,10 @@ def test_strength_table_matches_real_catalog_names():
     table = load_strength_table(catalog, 19)
     assert {"metasrc", "pivottft", "seemeta"} <= set(table)
     assert table["seemeta"]["TFT19_Augment_CallToChaos"] == 2  # 网页写 "Call to Chaos"，忽略大小写对上
+
+
+def test_augment_details_match_by_name():
+    from tft_analysis.static_data.reference import augment_details
+
+    static = {"set_number": 19, "augments": [{"api_name": "DA_MagicRoll", "name": "Magic Roll"}]}
+    assert "Roll 3 dice" in augment_details(static)["DA_MagicRoll"]

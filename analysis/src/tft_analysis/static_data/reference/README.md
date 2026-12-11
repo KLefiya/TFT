@@ -14,3 +14,6 @@ Data Dragon（Set 19 的官方静态数据）缺两样东西：海克斯的品�
   三个来源分开存，不合并：它们彼此相关性很低，`tft check-augments` 会单独报告每个来源和共识。
 
 新赛季要重做一份：照同样的方法读两个以上来源，一致的写进 `set{N}_*.csv`。
+- `set19_augment_details.csv`（列 name,detail,sources）：官方描述只写「随机奖励」的海克斯的具体奖励表（掷骰子、金蛋、盲盒包等），
+  2026-12-11 从 seemeta.com/en/tft/set-19/rewards、seemeta 单个海克斯页和 littlebuddybot.com 人工读取。
+  `tft tag-augments --retag-detailed` 会把这段拼在官方描述后面，只重打这些海克斯。没有公开数据的（Cheat Code、Expedition 的奖励等）不写。
