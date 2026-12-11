@@ -30,6 +30,7 @@ from .valuation import (
     EffectValues,
 )
 
+MAX_GOLD_PER_ROUND = 5
 UNMODELED = {"combat_stat", "other"}
 
 
@@ -46,6 +47,10 @@ def effect_value(e: Effect, comp_id: int | None, v: EffectValues) -> float:
         case "gold_now":
             return v.per_gold * e.amount
         case "gold_over_time":
+            # 旧标签把「到 9 级给 27 金」这种一次性金币也标成了 gold_over_time，乘 10 回合会放大 10 倍。
+            # TFT 里每回合给的金币从不超过几块，所以没写回合数且数额偏大时按一次性算
+            if e.rounds is None and e.amount > MAX_GOLD_PER_ROUND:
+                return v.per_gold * e.amount
             return v.per_gold * e.amount * (e.rounds or DEFAULT_REMAINING_ROUNDS)
         case "xp_now":
             return v.per_level * e.amount / XP_PER_LEVEL_MIDGAME
