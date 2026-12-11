@@ -70,6 +70,8 @@ def download(out_dir: Path, *, locale: str = "en_US", client: httpx.Client | Non
     }
     data = normalize(raw) | {"version": version}
     out_dir.mkdir(parents=True, exist_ok=True)
-    path = out_dir / f"set{data['set_number']}_{locale.lower()}_ddragon.json"
+    path = (
+        out_dir / f"set{data['set_number']}_{locale.lower()}.json"
+    )  # 和 CommunityDragon 同名规则，流水线按时间取最新
     path.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
     return path
