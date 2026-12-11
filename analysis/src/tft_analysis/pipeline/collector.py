@@ -161,7 +161,8 @@ async def discover_matches(
                     # PUUID 是按 API Key 所属应用加密的：换了别的应用的 Key 后，库里旧的 PUUID
                     # 会返回 400「Exception decrypting」。跳过这名玩家并从库里删掉，
                     # 他如果还在天梯上，下次刷新名单时会带着新 Key 下的 PUUID 回来。
-                    if e.response.status_code != 400:
+                    # 只认这一种 400：别的 400（比如参数写错）要报出来，不能把整份名单删光
+                    if e.response.status_code != 400 or "decrypt" not in e.response.text.lower():
                         raise
                     return puuid, ids, None
                 ids += page

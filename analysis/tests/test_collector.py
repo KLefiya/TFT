@@ -3,6 +3,7 @@
 import json
 
 import httpx
+import pytest
 
 from tft_analysis.pipeline import collector
 from tft_analysis.riot.client import RiotClient
@@ -177,3 +178,16 @@ async def test_discovery_drops_undecryptable_puuid():
         n = await collector.discover_matches(c, wh, tiers=["MASTER"])
     assert n == 1
     assert [p for p, _ in wh.players_to_crawl(["MASTER"])] == ["new"]
+
+
+async def test_discovery_other_400_is_raised_not_deleted():
+    def handler(req: httpx.Request) -> httpx.Response:
+        return httpx.Response(400, json={"status": {"message": "Bad Request - invalid startTime"}})
+
+    wh = Warehouse(":memory:")
+    wh.upsert_players([{"puuid": "p", "platform": "na1", "tier": "MASTER"}])
+    c = RiotClient("k", "na1", rate_limits=[(1000, 1.0)], transport=httpx.MockTransport(handler))
+    with pytest.raises(httpx.HTTPStatusError):
+        async with c:
+            await collector.discover_matches(c, wh, tiers=["MASTER"])
+    assert [p for p, _ in wh.players_to_crawl(["MASTER"])] == ["p"]
