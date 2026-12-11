@@ -102,9 +102,16 @@ def test_metatft_notes(tmp_path):
         "rounds": ["2-1"],
         "curveTable": {"ReplacementInterest": [[1, 0]], "RoundStartBonusGold": [[1, 3]]},
     }
-    tips = {"x": {"owner": "DA_MagicRoll", "desc": "<b>Tactician's Cape</b>"}}
+    tips = {
+        "x": {"owner": "DA_MagicRoll", "desc": "<b>Tactician's Cape</b>"},
+        "y": {
+            "owner": "DA_MagicRoll",
+            "desc": 'Gain <TFTCurveTable row="Gold"/> gold',
+            "curveTable": {"Gold": [[1, 5]]},
+        },
+    }
     augments = [aug, aug, {"apiName": "DA_MagicRoll"}]
     p.write_text(json.dumps({"augments": augments, "extras": {"augmentTooltips": tips}}))
     notes = augment_notes(p)
     assert "ReplacementInterest=0" in notes["DA_Hustler"] and "2-1" in notes["DA_Hustler"]
-    assert notes["DA_MagicRoll"] == "Possible rewards: Tactician's Cape"
+    assert notes["DA_MagicRoll"] == "Possible rewards: Tactician's Cape | Gain 5 gold"
