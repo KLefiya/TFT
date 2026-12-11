@@ -77,6 +77,8 @@ def test_strength_table_matches_real_catalog_names():
         {"api_name": "TFT19_Augment_CallToChaos", "name": "Call To Chaos"},
     ]
     assert set_number_of(catalog) == 19
+    assert set_number_of([{"api_name": "DA_EpicRolldown", "set": 19}]) == 19
+    assert set_number_of([{"api_name": "DA_EpicRolldown"}]) == 19  # 看不出赛季时用有参考表的最新赛季
     table = load_strength_table(catalog, 19)
     assert {"metasrc", "pivottft", "seemeta"} <= set(table)
     assert table["seemeta"]["TFT19_Augment_CallToChaos"] == 2  # 网页写 "Call to Chaos"，忽略大小写对上

@@ -368,7 +368,10 @@ def tag_augments_cmd(
 
     s = Settings()
     data = json.loads(static_file.read_text(encoding="utf-8"))
-    catalog = [{**a, "tier": a.get("tier") or augment_tier(a["api_name"])} for a in data["augments"]]
+    catalog = [
+        {**a, "tier": a.get("tier") or augment_tier(a["api_name"]), "set": data.get("set_number")}
+        for a in data["augments"]
+    ]
     s.knowledge_dir.mkdir(parents=True, exist_ok=True)
     (s.knowledge_dir / "augment_catalog.json").write_text(
         json.dumps(catalog, ensure_ascii=False, indent=1), encoding="utf-8"

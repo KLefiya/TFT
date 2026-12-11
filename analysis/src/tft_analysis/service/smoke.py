@@ -132,7 +132,9 @@ def run_smoke(k: Knowledge, events: list[dict]) -> SmokeReport:
         ("items", "装备"),
         ("shop", "商店"),
     ):
-        if not recs.get(key):
+        # 装备计划对不上阵容时是 {comp_id: None, actions: [], targets: {}}，非空字典但没内容
+        empty_plan = key == "items" and not (items.get("targets") or items.get("actions"))
+        if not recs.get(key) or empty_plan:
             rep.problems.append(f"{label}一栏是空的")
     if "unknown" in pre:
         rep.problems.append(f"{len(pre['unknown'])} 个海克斯品质未知（预排序里进了 unknown 列）")

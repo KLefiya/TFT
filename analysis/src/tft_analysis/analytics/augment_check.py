@@ -23,7 +23,7 @@ from scipy.stats import rankdata, spearmanr
 from ..augments.effects import AugmentTags
 from ..augments.ranker import augment_tier, score_augment
 from ..augments.valuation import EffectValues
-from ..static_data.reference import _lookup, _name_index, _rows
+from ..static_data.reference import REF_DIR, _lookup, _name_index, _rows
 
 TIER_SCORE = {"S+": 0.5, "S": 1, "A": 2, "B": 3, "C": 4, "D": 5}  # 越小越强，和 delta_placement 同向
 RARITY = {1: "silver", 2: "gold", 3: "prismatic"}
@@ -48,11 +48,21 @@ def load_strength_table(catalog: list[dict], set_number: int) -> dict[str, dict[
 
 
 def set_number_of(catalog: list[dict]) -> int | None:
+    """海克斯目录属于第几赛季：先看 tag-augments 写进去的 set 字段，再看 TFT19_ 这种 ID 前缀；
+    Data Dragon 的 ID 是 DA_ 开头、看不出赛季，旧目录也没有 set 字段，这时用有强度参考表的最新赛季
+    （参考表按名字匹配，赛季不对的话几乎匹配不上，报告里的 n 会很小，一眼能看出来）。"""
     for a in catalog:
+        if a.get("set"):
+            return int(a["set"])
         m = re.match(r"TFT(\d+)_", a["api_name"])
         if m:
             return int(m.group(1))
-    return None
+    sets = [
+        int(m.group(1))
+        for p in REF_DIR.glob("set*_augment_strength.csv")
+        if (m := re.match(r"set(\d+)_", p.name))
+    ]
+    return max(sets) if sets and catalog else None
 
 
 def check_augments(
