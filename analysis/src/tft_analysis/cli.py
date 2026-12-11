@@ -361,6 +361,9 @@ def tag_augments_cmd(
         ..., help="tft static 生成的静态数据文件，如 ../data/static/set19_en_us.json"
     ),
     retag: bool = typer.Option(False, help="全部重打：旧标签改名为 augment_tags.prev.json 留作对比"),
+    metatft: Path | None = typer.Option(
+        None, help="MetaTFT 赛季数据文件（手动下载一次），把游戏原始数值和奖励池拼进描述"
+    ),
     retag_detailed: bool = typer.Option(
         False, help="只重打参考表里有具体效果说明的海克斯（随机类），其余标签保留"
     ),
@@ -389,18 +392,30 @@ def tag_augments_cmd(
         typer.echo("用 Claude 打标签")
     tags_path = s.knowledge_dir / "augment_tags.json"
     details = augment_details(data)
+    notes = {}
+    if metatft:
+        from .static_data.metatft import augment_notes
+
+        notes = augment_notes(metatft)
+        typer.echo(
+            f"MetaTFT 补充说明：{sum(a['api_name'] in notes for a in catalog)}/{len(catalog)} 个海克斯"
+        )
     if (retag or retag_detailed) and tags_path.exists():
         old = load_tags(tags_path)
         tags_path.replace(s.knowledge_dir / "augment_tags.prev.json")
         if retag_detailed:
             save_tags({k: v for k, v in old.items() if k not in details}, tags_path)
     typer.echo(f"其中 {len(details)} 个海克斯带上了社区整理的具体效果")
-    to_tag = [
-        {**a, "desc": f"{a.get('desc') or ''}\nDetailed effect (community wiki): {details[a['api_name']]}"}
-        if a["api_name"] in details
-        else a
-        for a in catalog
-    ]
+
+    def full_desc(a: dict) -> str:
+        desc = a.get("desc") or ""
+        if a["api_name"] in notes:
+            desc += f"\nFrom game files: {notes[a['api_name']]}"
+        if a["api_name"] in details:
+            desc += f"\nDetailed effect (community wiki): {details[a['api_name']]}"
+        return desc
+
+    to_tag = [{**a, "desc": full_desc(a)} for a in catalog]
     tags = tag_augments(
         to_tag, tags_path, traits=data.get("traits", []), backend=backend, units=data.get("champions", [])
     )

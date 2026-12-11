@@ -89,3 +89,21 @@ def test_augment_details_match_by_name():
 
     static = {"set_number": 19, "augments": [{"api_name": "DA_MagicRoll", "name": "Magic Roll"}]}
     assert "Roll 3 dice" in augment_details(static)["DA_MagicRoll"]
+
+
+def test_metatft_notes(tmp_path):
+    import json
+
+    from tft_analysis.static_data.metatft import augment_notes
+
+    p = tmp_path / "m.json"
+    aug = {
+        "apiName": "DA_Hustler",
+        "rounds": ["2-1"],
+        "curveTable": {"ReplacementInterest": [[1, 0]], "RoundStartBonusGold": [[1, 3]]},
+    }
+    tips = {"x": {"owner": "DA_MagicRoll", "desc": "<b>Tactician's Cape</b>"}}
+    p.write_text(json.dumps({"augments": [aug, aug, {"apiName": "DA_MagicRoll"}], "extras": {"augmentTooltips": tips}}))
+    notes = augment_notes(p)
+    assert "ReplacementInterest=0" in notes["DA_Hustler"] and "2-1" in notes["DA_Hustler"]
+    assert notes["DA_MagicRoll"] == "Possible rewards: Tactician's Cape"
