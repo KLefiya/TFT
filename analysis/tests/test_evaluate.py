@@ -82,3 +82,36 @@ def test_strength_table_matches_real_catalog_names():
     table = load_strength_table(catalog, 19)
     assert {"metasrc", "pivottft", "seemeta"} <= set(table)
     assert table["seemeta"]["TFT19_Augment_CallToChaos"] == 2  # 网页写 "Call to Chaos"，忽略大小写对上
+
+
+def test_augment_details_match_by_name():
+    from tft_analysis.static_data.reference import augment_details
+
+    static = {"set_number": 19, "augments": [{"api_name": "DA_MagicRoll", "name": "Magic Roll"}]}
+    assert "Roll 3 dice" in augment_details(static)["DA_MagicRoll"]
+
+
+def test_metatft_notes(tmp_path):
+    import json
+
+    from tft_analysis.static_data.metatft import augment_notes
+
+    p = tmp_path / "m.json"
+    aug = {
+        "apiName": "DA_Hustler",
+        "rounds": ["2-1"],
+        "curveTable": {"ReplacementInterest": [[1, 0]], "RoundStartBonusGold": [[1, 3]]},
+    }
+    tips = {
+        "x": {"owner": "DA_MagicRoll", "desc": "<b>Tactician's Cape</b>"},
+        "y": {
+            "owner": "DA_MagicRoll",
+            "desc": 'Gain <TFTCurveTable row="Gold"/> gold',
+            "curveTable": {"Gold": [[1, 5]]},
+        },
+    }
+    augments = [aug, aug, {"apiName": "DA_MagicRoll"}]
+    p.write_text(json.dumps({"augments": augments, "extras": {"augmentTooltips": tips}}))
+    notes = augment_notes(p)
+    assert "ReplacementInterest=0" in notes["DA_Hustler"] and "2-1" in notes["DA_Hustler"]
+    assert notes["DA_MagicRoll"] == "Possible rewards: Tactician's Cape | Gain 5 gold"

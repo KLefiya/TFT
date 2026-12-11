@@ -68,3 +68,15 @@ def reference_recipes(static: dict, prefer: set[str] = frozenset()) -> dict[str,
         if all(ids):
             out[ids[0]] = tuple(sorted(ids[1:]))
     return out
+
+
+def augment_details(static: dict) -> dict[str, str]:
+    """{海克斯 ID: 社区整理的具体效果}。官方描述只写「随机奖励」的海克斯（掷骰子、盲盒等），
+    打标签时把这段拼在描述后面，LLM 才能按期望值拆效果。"""
+    index = _name_index(static.get("augments", []))
+    out = {}
+    for r in _rows(f"set{static.get('set_number')}_augment_details.csv"):
+        api = _lookup(index, r["name"])
+        if api and r.get("detail"):
+            out[api] = r["detail"]
+    return out
