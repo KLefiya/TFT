@@ -211,6 +211,13 @@ def build_knowledge_cmd(
     typer.echo(f"学习型排序：{'不训练' if mode is None else mode}（{source}）")
     k = build_knowledge(Warehouse(s.db_path), tiers, patch, lam=mode, min_cluster_size=min_cluster_size)
     k.save(s.knowledge_dir)
+    if (mix := k.patch_mix) and mix.current:
+        borrowed = (
+            f"，借用上个版本 {mix.previous} 的 {mix.old_matches_kept} 局（抽样比例 {mix.old_weight:.0%}）"
+            if mix.old_matches_kept
+            else ""
+        )
+        typer.echo(f"数据：版本 {mix.current} 共 {mix.new_matches} 局{borrowed}")
     typer.echo(f"阵容 {len(k.comps)} 个，已保存到 {s.knowledge_dir}")
     for a in k.comps[:15]:
         core = ", ".join(u.character_id for u in a.core_units[:6])
@@ -233,12 +240,17 @@ def evaluate(
     from .analytics.comps import latest_set, load_boards
     from .analytics.evaluate import evaluate_augments_vs_reference, evaluate_comp_ranking
     from .analytics.knowledge import Knowledge, units_per_cost
+    from .analytics.patch_mix import mix_patches
     from .ranking.pool import ShopRules
 
     s = Settings()
     wh = Warehouse(s.db_path)
     tiers = collector.tiers_at_or_above(min_tier) if min_tier else None
-    boards = load_boards(wh, tiers)
+    boards, mix = mix_patches(load_boards(wh, tiers))
+    if mix.current:
+        typer.echo(
+            f"数据：版本 {mix.current} 共 {mix.new_matches} 局，借用上个版本 {mix.old_matches_kept} 局"
+        )
     rules = ShopRules(units_per_cost=units_per_cost(wh, latest_set(wh)))
     report: dict = {"comp_ranking": evaluate_comp_ranking(boards, rules, k=midgame_units)}
 

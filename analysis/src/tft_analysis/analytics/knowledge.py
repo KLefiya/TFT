@@ -34,6 +34,7 @@ from .comps import (
 )
 from .items import CarrierItems, stats_from_json, stats_to_json
 from .items import item_stats as compute_item_stats
+from .patch_mix import PatchMix, mix_patches
 
 
 @dataclass
@@ -47,6 +48,7 @@ class Knowledge:
     item_stats: dict[int, list[CarrierItems]] = field(default_factory=dict)
     item_recipes: dict[str, tuple[str, str]] = field(default_factory=dict)  # tft static 生成
     learned: LearnedRanker | None = None  # 阶段 2 的学习型阵容排序；没有时用公式排序
+    patch_mix: PatchMix | None = None  # 这次用了哪些版本的数据（只在构建时有，不保存）
 
     @property
     def augment_names(self) -> dict[str, str]:
@@ -115,6 +117,9 @@ def build_knowledge(
     boards = load_boards(wh, tiers, set_number, patch)
     if not boards:
         raise ValueError("库里没有对局数据，先运行 `tft collect`")
+    mix = None
+    if patch is None:  # 没指定版本：用最新版本，数据不够时按比例借上个版本的
+        boards, mix = mix_patches(boards)
     labels = merge_similar_clusters(boards, cluster_boards(boards, **kw))
     comps = summarize(boards, labels)
     return Knowledge(
@@ -123,4 +128,5 @@ def build_knowledge(
         effect_values=estimate_values(boards, comps),
         item_stats=compute_item_stats(boards, comps),
         learned=train_learned_ranker(boards, comps, lam=lam) if lam is not None else None,
+        patch_mix=mix,
     )
