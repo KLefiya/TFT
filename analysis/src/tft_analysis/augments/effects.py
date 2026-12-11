@@ -19,6 +19,7 @@ EffectKind = Literal[
     "gold_now",  # 立刻获得 N 金币
     "gold_over_time",  # 每回合获得 N 金币（持续若干回合）
     "xp_now",  # 立刻获得 N 经验
+    "xp_over_time",  # 每回合获得 N 经验（持续若干回合）
     "free_rerolls",  # N 次免费刷新
     "unit_grant",  # 获得 N 个弈子；target = 费用（"1"~"5"）
     "combat_stat",  # 纯战斗属性加成（攻击力、护甲、法强……），对局数据无法直接定价
@@ -32,7 +33,9 @@ class Effect(BaseModel):
     target: str | None = Field(
         default=None, description="trait_bonus 填羁绊 API 名；unit_grant 填费用；其他可为空"
     )
-    rounds: int | None = Field(default=None, description="gold_over_time 持续的回合数，未知则为空")
+    rounds: int | None = Field(
+        default=None, description="gold_over_time / xp_over_time 持续的回合数，未知则为空"
+    )
     note: str = Field(default="", description="一句话说明，便于人工核对")
 
 

@@ -360,8 +360,9 @@ def tag_augments_cmd(
     static_file: Path = typer.Argument(
         ..., help="tft static 生成的静态数据文件，如 ../data/static/set19_en_us.json"
     ),
+    retag: bool = typer.Option(False, help="全部重打：旧标签改名为 augment_tags.prev.json 留作对比"),
 ) -> None:
-    """用 LLM 给海克斯打效果标签（只处理还没标签的）。
+    """用 LLM 给海克斯打效果标签（默认只处理还没标签的）。
     .env 里有 TFT_GEMINI_API_KEY 时用 Gemini，否则用 Claude（ant auth login 或 ANTHROPIC_API_KEY）。"""
     from .augments.ranker import augment_tier
     from .augments.tagger import gemini_backend, tag_augments
@@ -382,8 +383,11 @@ def tag_augments_cmd(
         typer.echo(f"用 Gemini（{s.gemini_model}）打标签")
     else:
         typer.echo("用 Claude 打标签")
+    tags_path = s.knowledge_dir / "augment_tags.json"
+    if retag and tags_path.exists():
+        tags_path.replace(s.knowledge_dir / "augment_tags.prev.json")
     tags = tag_augments(
-        catalog, s.knowledge_dir / "augment_tags.json", traits=data.get("traits", []), backend=backend
+        catalog, tags_path, traits=data.get("traits", []), backend=backend, units=data.get("champions", [])
     )
     typer.echo(f"海克斯 {len(catalog)} 个，已有标签 {len(tags)} 个")
 
