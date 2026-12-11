@@ -168,3 +168,30 @@ def test_components_count_as_half_items():
     with_components = estimate_values(boards, COMPS).per_item_global
     plain = estimate_values(synthetic_boards(400), COMPS).per_item_global
     assert with_components < plain < 0
+
+
+def test_gemini_backend_parses_structured_output(tmp_path):
+    import json
+
+    import httpx
+
+    from tft_analysis.augments.tagger import gemini_backend
+
+    seen = {}
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        seen["key"] = req.headers.get("x-goog-api-key")
+        seen["url"] = str(req.url)
+        body = json.loads(req.content)
+        assert body["generationConfig"]["responseMimeType"] == "application/json"
+        out = AugmentTagBatch(augments=[_tags("A", Effect(kind="gold_now", amount=10))]).model_dump_json()
+        return httpx.Response(
+            200, json={"candidates": [{"finishReason": "STOP", "content": {"parts": [{"text": out}]}}]}
+        )
+
+    backend = gemini_backend("secret", "gemini-test", transport=httpx.MockTransport(handler))
+    catalog = [{"api_name": "A", "name": "A", "desc": "Gain 10 gold."}]
+    tags = tag_augments(catalog, tmp_path / "t.json", backend=backend)
+    assert tags["A"].effects[0].amount == 10
+    assert seen["key"] == "secret" and "secret" not in seen["url"]  # Key 只在请求头里
+    assert "gemini-test:generateContent" in seen["url"]

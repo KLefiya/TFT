@@ -288,9 +288,10 @@ def tag_augments_cmd(
         ..., help="tft static 生成的静态数据文件，如 ../data/static/set19_en_us.json"
     ),
 ) -> None:
-    """用 Claude 给海克斯打效果标签（只处理还没标签的；需要 ant auth login 或 ANTHROPIC_API_KEY）。"""
+    """用 LLM 给海克斯打效果标签（只处理还没标签的）。
+    .env 里有 TFT_GEMINI_API_KEY 时用 Gemini，否则用 Claude（ant auth login 或 ANTHROPIC_API_KEY）。"""
     from .augments.ranker import augment_tier
-    from .augments.tagger import tag_augments
+    from .augments.tagger import gemini_backend, tag_augments
 
     s = Settings()
     data = json.loads(static_file.read_text(encoding="utf-8"))
@@ -299,7 +300,15 @@ def tag_augments_cmd(
     (s.knowledge_dir / "augment_catalog.json").write_text(
         json.dumps(catalog, ensure_ascii=False, indent=1), encoding="utf-8"
     )
-    tags = tag_augments(catalog, s.knowledge_dir / "augment_tags.json", traits=data.get("traits", []))
+    backend = None
+    if s.gemini_api_key:
+        backend = gemini_backend(s.gemini_api_key.get_secret_value(), s.gemini_model)
+        typer.echo(f"用 Gemini（{s.gemini_model}）打标签")
+    else:
+        typer.echo("用 Claude 打标签")
+    tags = tag_augments(
+        catalog, s.knowledge_dir / "augment_tags.json", traits=data.get("traits", []), backend=backend
+    )
     typer.echo(f"海克斯 {len(catalog)} 个，已有标签 {len(tags)} 个")
 
 

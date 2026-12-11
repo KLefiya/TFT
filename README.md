@@ -26,6 +26,7 @@
 | 2 模型 | 选模型加召回和覆盖率门槛（真实数据上选中 ev） | ✅ PR #12 |
 | 2 数据 | 换版本时新旧数据混合 | ✅ PR #13 |
 | 2 界面 | 推荐面板（浏览器打开本地服务即可） | ✅ PR #15 |
+| 2 海克斯 | 打标签支持 Gemini（免费 Key） | ✅ PR #16 |
 
 ## 系统长什么样
 
@@ -101,7 +102,7 @@ uv run tft collect-all      # 所有大区并行采集（各大区限额独立�
 
 ```bash
 uv run tft static                                  # 下载版本静态数据（顺带写出装备合成表）
-uv run tft tag-augments ../data/static/<文件>.json # 用 Claude 给海克斯打效果标签（ant auth login 或设置 ANTHROPIC_API_KEY）
+uv run tft tag-augments ../data/static/<文件>.json # 用 LLM 给海克斯打效果标签：.env 里有 TFT_GEMINI_API_KEY 用 Gemini，否则用 Claude
 uv run tft build-knowledge                         # 聚类阵容、估算效果价值，写到 ../data/knowledge/
 uv run tft evaluate                                # 离线评估，结果写到 ../data/eval/
 ```
@@ -166,7 +167,7 @@ DuckDB 是嵌入式的分析型数据库：一个文件就是整个库，不用�
 
 Riot 对局接口已经不返回海克斯（实测第 18、19 赛季都没有），所以不能直接统计「选了 X 的人平均第几」。改成三层：
 
-1. **LLM 离线打效果标签**（`augments/tagger.py`）：把每个海克斯的描述交给 Claude，抽取成结构化效果，比如「+1 法师纹章」「立刻 +10 金币」「每回合 +2 经验」。输出受 pydantic Schema 约束，结果缓存到 `augment_tags.json`，每赛季只跑一次，运行时不调用 LLM。LLM 在这里只做「读说明书」，不打分。
+1. **LLM 离线打效果标签**（`augments/tagger.py`）：把每个海克斯的描述交给 Claude，抽取成结构化效果，比如「+1 法师纹章」「立刻 +10 金币」「每回合 +2 经验」。输出受 pydantic Schema 约束，结果缓存到 `augment_tags.json`，每赛季只跑一次，运行时不调用 LLM。LLM 在这里只做「读说明书」，不打分。后端可以是 Claude 或 Gemini（.env 里设置了 `TFT_GEMINI_API_KEY` 就用 Gemini，它有免费额度）：任务和提示词完全一样，输出都用同一个 Schema 校验，所以换模型不影响下游。Gemini 默认用 `gemini-flash-latest` 别名，因为带具体版本号的模型会下线（`gemini-2.5-flash` 已经不对新用户开放了）。
 2. **用对局数据给效果定价**（`augments/valuation.py`）：海克斯本身看不到，但它的效果（多一件装备、多一级、多一档羁绊）在终局棋盘上看得到。在**同一阵容内部**做回归：同样玩法里多一件成装平均好多少名、高一级好多少名、某羁绊多一档好多少名。只在阵容内部比较，是为了去掉「强阵容本来就装备多」这种混杂。样本少的阵容往全局值收缩（k=100）。金币、经验、刷新按固定汇率折成「等级」或「装备」的价值。
 3. **结合当前局面打分**（`augments/ranker.py`）：按当前棋盘和每个阵容的可达性做 softmax 权重，海克斯分 = Σ 阵容权重 × 该阵容下各效果的价值之和。所以同一个「法师纹章」在法师阵容里很值钱，在坦克阵容里接近 0。
 
