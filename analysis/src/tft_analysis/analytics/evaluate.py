@@ -174,15 +174,31 @@ def tune_weights(
 
 
 MIN_RECALL_FOR_GAIN = 0.3
+RECALL_SLACK = 0.1  # 候选的 Recall@1 最多比最好的候选低这么多
+MIN_COVERAGE_RATIO = 0.8  # 同起手覆盖率至少是最好候选的这个比例
 
 
 def choose_lambda(sweep: dict, min_recall: float = MIN_RECALL_FOR_GAIN) -> float | str:
     """在候选里选「同起手名次增益」最大的。
 
-    只考虑 Recall@1 ≥ min_recall 的候选：照着推荐走的人太少时，增益是几个人的平均，不可信，
-    而且推荐一个几乎没人走得成的阵容本身也没用。都不满足时退回 MRR 最好的。
+    增益只在「同起手组里既有人照着走、也有人没照着走」的棋盘上算，所以一个很少被照着走的候选
+    （Recall@1 低）的增益只来自少数棋盘，而且这些棋盘偏向它碰巧猜对的情况，数字会虚高。
+    真实数据上就出现过：只看预计名次（λ=0）的 Recall@1 只有 0.6，同起手增益却最高。
+    所以先过两道门槛，再比增益：
+    - Recall@1 不低于 max(min_recall, 最好候选 − RECALL_SLACK)：推荐的得是大家真的走得成的阵容；
+    - 同起手覆盖率不低于最好候选的 MIN_COVERAGE_RATIO：增益要建立在足够多的棋盘上。
+    都不满足时退回 MRR 最好的。
     """
-    ok = {lam: m for lam, m in sweep.items() if m.recall_at_1 >= min_recall and m.same_start_gain is not None}
+    valid = {lam: m for lam, m in sweep.items() if m.same_start_gain is not None}
+    if not valid:
+        return max(sweep, key=lambda lam: sweep[lam].mrr)
+    recall_floor = max(min_recall, max(m.recall_at_1 for m in valid.values()) - RECALL_SLACK)
+    coverage_floor = MIN_COVERAGE_RATIO * max(m.same_start_coverage for m in valid.values())
+    ok = {
+        lam: m
+        for lam, m in valid.items()
+        if m.recall_at_1 >= recall_floor and m.same_start_coverage >= coverage_floor
+    }
     if not ok:
         return max(sweep, key=lambda lam: sweep[lam].mrr)
     return max(ok, key=lambda lam: (ok[lam].same_start_gain, ok[lam].mrr))

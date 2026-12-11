@@ -81,6 +81,18 @@ def test_choose_lambda_by_same_start_gain():
     assert choose_lambda(sweep) == 0.5
 
 
+def test_choose_lambda_ignores_inflated_gain_of_low_recall_candidate():
+    from tft_analysis.analytics.evaluate import RankingMetrics, choose_lambda
+
+    # 真实数据（2026-12-10）的形状：λ=0 召回低、覆盖少，同起手增益却最高
+    sweep = {
+        0.0: RankingMetrics(10, 0.595, 1.0, 0.7, same_start_gain=1.354, same_start_coverage=0.18),
+        "ev": RankingMetrics(10, 0.921, 1.0, 0.95, same_start_gain=0.921, same_start_coverage=0.24),
+        math.inf: RankingMetrics(10, 0.972, 1.0, 0.98, same_start_gain=0.810, same_start_coverage=0.24),
+    }
+    assert choose_lambda(sweep) == "ev"
+
+
 def test_same_start_gain_compares_within_identical_starts():
     from tft_analysis.analytics.evaluate import _metrics
 
