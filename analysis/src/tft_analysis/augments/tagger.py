@@ -35,6 +35,7 @@ GEMINI_MODEL = "gemini-4-neon"
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 BATCH_SIZE = 20
 RETRIES = 5
+PASSES = 5  # 整体最多补打几轮
 RETRY_STATUS = {429, 500, 502, 503, 504}
 
 SYSTEM_PROMPT = """你是云顶之弈（TFT）的规则分析助手。你会收到一批海克斯（augment）的 API 名和英文描述，
@@ -200,23 +201,31 @@ def tag_augments(
         sorted(f"{u['name']}={u['cost']}" for u in units or [] if u.get("name") and u.get("cost"))
     )
     tags = load_tags(cache_path)
-    todo = [a for a in catalog if a["api_name"] not in tags and a.get("desc")]
-    if not todo:
+    if all(a["api_name"] in tags or not a.get("desc") for a in catalog):
         return tags
     call = backend or claude_backend(client)
 
-    for batch in _batches(todo, BATCH_SIZE):
-        listing = "\n".join(f"- {a['api_name']}（{a.get('name') or ''}）：{a['desc']}" for a in batch)
-        parsed = call(
-            f"羁绊对照表（API 名 = 显示名）：\n{trait_table or '（无）'}\n\n"
-            f"弈子费用表：{unit_table or '（无）'}\n\n请为以下海克斯打标签：\n{listing}"
-        )
-        if parsed is None:
-            continue  # 下次运行重试
-        wanted = {a["api_name"] for a in batch}
-        for t in parsed.augments:
-            if t.api_name in wanted:  # 只收我们问的，防止模型编出不存在的海克斯
-                tags[t.api_name] = normalize_traits(t, traits)
-        save_tags(tags, cache_path)  # 每批都落盘，中断后不浪费已经花的钱
-        log.info("已打标签 %d/%d", len(tags), len(catalog))
+    # Gemini 断线、繁忙是常态：一轮里失败的批次（或模型漏掉的海克斯）在下一轮再打，最多 PASSES 轮
+    for round_no in range(1, PASSES + 1):
+        todo = [a for a in catalog if a["api_name"] not in tags and a.get("desc")]
+        if not todo:
+            break
+        for batch in _batches(todo, BATCH_SIZE):
+            listing = "\n".join(f"- {a['api_name']}（{a.get('name') or ''}）：{a['desc']}" for a in batch)
+            try:
+                parsed = call(
+                    f"羁绊对照表（API 名 = 显示名）：\n{trait_table or '（无）'}\n\n"
+                    f"弈子费用表：{unit_table or '（无）'}\n\n请为以下海克斯打标签：\n{listing}"
+                )
+            except Exception as exc:  # 后端没接住的异常也只影响这一批
+                log.warning("这一批出错（%s），下一轮再试", exc)
+                parsed = None
+            if parsed is None:
+                continue
+            wanted = {a["api_name"] for a in batch}
+            for t in parsed.augments:
+                if t.api_name in wanted:  # 只收我们问的，防止模型编出不存在的海克斯
+                    tags[t.api_name] = normalize_traits(t, traits)
+            save_tags(tags, cache_path)  # 每批都落盘，中断后不浪费已经花的钱
+            log.info("已打标签 %d/%d（第 %d 轮）", len(tags), len(catalog), round_no)
     return tags
