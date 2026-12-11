@@ -8,5 +8,9 @@ Data Dragon（Set 19 的官方静态数据）缺两样东西：海克斯的品�
   两边冲突的（Bundle o' Shrooms：同名有白银和黄金两个）不写，交给 ID 后缀推断。
 - `set19_item_recipes.csv`：来源 mobalytics.gg/tft/set19/items/combined 和 seemeta.com/en/tft/set-19/items，
   55 件（39 件成装 + 16 个纹章/金铲金锅）两边完全一致；tftactics.gg 的物品合成器上能看到的部分也一致。
+- `set19_augment_strength.csv`（列 name,source,tier）：海克斯**强度**档位，2026-12-11 读取 19.1 的
+  metasrc.com/tft/tier-list/augments（按对局统计，全段位，S+ 到 D）、pivottft.com/augments（编辑评级，S 到 C）、
+  seemeta.com/en/tft/set-19/augments（编辑评级；页面太长只读到 S、A 和大部分 B，没有 C/D）。
+  三个来源分开存，不合并：它们彼此相关性很低，`tft check-augments` 会单独报告每个来源和共识。
 
 新赛季要重做一份：照同样的方法读两个以上来源，一致的写进 `set{N}_*.csv`。

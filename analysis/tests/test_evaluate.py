@@ -3,9 +3,9 @@
 from synthetic import make_warehouse
 from test_augments import _tags
 
+from tft_analysis.analytics.augment_check import check_augments, load_strength_table, set_number_of
 from tft_analysis.analytics.comps import load_boards
 from tft_analysis.analytics.evaluate import (
-    evaluate_augments_vs_reference,
     evaluate_comp_ranking,
     midgame_state,
     split_by_match,
@@ -52,9 +52,33 @@ def test_full_ranker_beats_strength_baseline():
     assert any(m["placement_gain"] is not None for m in sweep.values())
 
 
-def test_augment_reference_correlation():
+def test_augment_check_vs_tier_lists():
     v = EffectValues(per_item_global=-0.3)
-    tags = {f"A{i}": _tags(f"A{i}", Effect(kind="completed_item", amount=i)) for i in range(1, 5)}
-    ref = {"A4": "S", "A3": "A", "A2": "B", "A1": "C", "Missing": "S"}
-    out = evaluate_augments_vs_reference(tags, v, ref)
-    assert out == {"n": 4, "spearman": 1.0}
+    catalog = [{"api_name": f"TFT19_A{i}", "name": f"Aug {i}", "tier": 2} for i in range(1, 7)]
+    tags = {
+        a["api_name"]: _tags(a["api_name"], Effect(kind="completed_item", amount=i + 1))
+        for i, a in enumerate(catalog)
+    }
+    # 源 x 和我们完全一致；源 y 只评了一部分且完全相反
+    x = {f"TFT19_A{i}": s for i, s in zip(range(1, 7), [6, 5, 4, 3, 2, 1], strict=True)}
+    y = {f"TFT19_A{i}": 7 - x[f"TFT19_A{i}"] for i in range(1, 6)}
+    out = check_augments(tags, v, catalog, {"x": x, "y": y}, top_disagreements=2)
+    assert out["vs_source"]["x"]["spearman"] == 1.0
+    assert out["vs_source"]["x"]["by_rarity"]["gold"]["n"] == 6
+    assert out["vs_source"]["y"]["spearman"] == -1.0
+    assert out["between_sources"]["x~y"]["spearman"] == -1.0
+    assert out["vs_source"]["consensus"]["n"] == 5  # 只有两个源都评过的才进共识
+    assert len(out["disagreements"]) == 2
+
+
+def test_strength_table_matches_real_catalog_names():
+    catalog = [
+        {"api_name": "TFT19_Augment_EpicRolldown", "name": "Epic Rolldown"},
+        {"api_name": "TFT19_Augment_CallToChaos", "name": "Call To Chaos"},
+    ]
+    assert set_number_of(catalog) == 19
+    assert set_number_of([{"api_name": "DA_EpicRolldown", "set": 19}]) == 19
+    assert set_number_of([{"api_name": "DA_EpicRolldown"}]) == 19  # 看不出赛季时用有参考表的最新赛季
+    table = load_strength_table(catalog, 19)
+    assert {"metasrc", "pivottft", "seemeta"} <= set(table)
+    assert table["seemeta"]["TFT19_Augment_CallToChaos"] == 2  # 网页写 "Call to Chaos"，忽略大小写对上

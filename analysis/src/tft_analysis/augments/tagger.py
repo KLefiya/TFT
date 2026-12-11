@@ -45,6 +45,10 @@ SYSTEM_PROMPT = """你是云顶之弈（TFT）的规则分析助手。你会收�
 - 能归入 trait_bonus / completed_item / item_component / special_item / gold_now / gold_over_time /
   xp_now / free_rerolls / unit_grant 的就归入这些类别；纯战斗属性归 combat_stat；其余归 other。
 - 一个海克斯可以有多个效果。随机给的东西按期望数量填写。
+- gold_over_time 只用于每回合重复获得的金币，amount 填每回合的数量；
+  一次性的金币（哪怕延后或有触发条件）用 gold_now。
+- 负面效果（比如不再获得利息）也要写出来，归入最接近的类别，amount 填负数；
+  归不进去的写 other 并在 note 里说明。
 - trait_bonus 的 target 必须用羁绊 API 名（对照表随请求给出）；对照表里找不到的就照抄描述里的名字。
 - 效果复杂或者有条件触发时，降低 confidence。"""
 

@@ -1,0 +1,955 @@
+name,source,tier
+3/4 Time,metasrc,C
+4/4 Time,metasrc,S+
+Advanced Loan,metasrc,C
+Advanced Loan+,metasrc,B
+Aim High,metasrc,D
+All That Shimmers,metasrc,A
+All That Shimmers+,metasrc,S
+Arcane Viktor-y,metasrc,B
+Arcanist Circlet,metasrc,B
+Arcanist Crown,metasrc,S
+Armed and Generous,metasrc,B
+Armor Stand,metasrc,A
+Ascension,metasrc,C
+Augmented Power,metasrc,B
+Axe Crescendo,metasrc,S+
+Backline Blueprint,metasrc,C
+Backup Bows,metasrc,A
+Band of Thieves,metasrc,S
+Band of Thieves II,metasrc,B
+Band of Thieves II+,metasrc,B
+Band of Thieves II++,metasrc,A
+Baron's Lair,metasrc,A
+Battle of the Bands,metasrc,C
+Beach Pop Circlet,metasrc,C
+Beach Pop Crown,metasrc,A
+Belt Overflow,metasrc,D
+Beltsmith,metasrc,A
+Beltsmith II,metasrc,A
+Big Solo,metasrc,S
+Birthday Present,metasrc,S+
+Birthday Reunion,metasrc,S
+Bite Marks,metasrc,S
+Bodyguard Training,metasrc,B
+Bonus Gifts,metasrc,D
+Bonus Gifts+,metasrc,D
+Booster Box,metasrc,S
+Booster Pack,metasrc,D
+Booster Pack+,metasrc,C
+Booster Pack++,metasrc,A
+Boxing Lessons,metasrc,C
+Branching Out,metasrc,D
+Branching Out+,metasrc,A
+Build A Bud,metasrc,B
+Bundle o' Shrooms II,metasrc,B
+Buried Treasures III,metasrc,A
+Calculated Loss,metasrc,S
+Call To Chaos,metasrc,A
+Called Shot,metasrc,A
+Capital Gains,metasrc,S
+Capital Gains II,metasrc,A
+Caretaker's Ally,metasrc,A
+Caretaker's Favor,metasrc,S
+Carve a Path,metasrc,C
+Caster Apprentice,metasrc,C
+Celestial Blessing,metasrc,B
+Celestial Blessing II,metasrc,S
+Celestial Blessing III,metasrc,A
+Chalice of Power,metasrc,C
+Champ Delivery,metasrc,B
+Champ Delivery+,metasrc,A
+Champ Delivery++,metasrc,S+
+Champion Airdrop,metasrc,C
+Cheat Code,metasrc,C
+Cheat Code II,metasrc,C
+Cheat Code III,metasrc,B
+Choreographer Circlet,metasrc,A
+Choreographer Crown,metasrc,S
+Classical Circlet,metasrc,B
+Classical Crown,metasrc,A
+Clear Mind,metasrc,A
+Cloning,metasrc,S
+Cluttered Mind,metasrc,S
+Cognitive Overload,metasrc,S+
+Comeback Story,metasrc,C
+Commerce Core,metasrc,S+
+Component Quest,metasrc,B
+Construct a Companion,metasrc,S+
+Cooking Pot,metasrc,B
+Corrosion,metasrc,D
+Crafted Crafting,metasrc,B
+Crit Rune+,metasrc,C
+Cry Me A River,metasrc,B
+Cursed Crown,metasrc,A
+Cybernetic Implants,metasrc,A
+Cybernetic Uplink,metasrc,A
+Dance Party,metasrc,C
+Dancin' n' Prancin',metasrc,B
+Deadlier Blades,metasrc,A
+Deadlier Caps,metasrc,A
+Death by a Thousand Cuts,metasrc,B
+Deathbringer,metasrc,A
+Dig on This,metasrc,S
+Double Trouble,metasrc,S
+Dummify,metasrc,D
+Duo Queue,metasrc,B
+Duplicator Deal,metasrc,C
+Early Learnings,metasrc,C
+Electrocharge,metasrc,C
+Electrocharge II,metasrc,D
+Epic Rolldown,metasrc,C
+Epoch,metasrc,B
+Epoch+,metasrc,S
+Espresso,metasrc,B
+Exclusive Customization,metasrc,B
+Expected Unexpectedness,metasrc,D
+Expedition,metasrc,D
+Extra Buckles,metasrc,B
+FOURcing,metasrc,B
+Feeling Lucky+,metasrc,A
+Fighter Apprentice,metasrc,A
+Fighter Flight,metasrc,B
+Fighter Flight II,metasrc,C
+Find Your Center,metasrc,A
+Flexible,metasrc,S+
+Flowing Tears,metasrc,D
+Focused Fire,metasrc,B
+Forever Burning Brighter,metasrc,A
+Forge A Friend,metasrc,S+
+Forged In Strength,metasrc,B
+Frontline Foundation,metasrc,S
+Future Focused,metasrc,A
+Gathering Storm,metasrc,C
+Giant and Mighty,metasrc,A
+Gilded Steel,metasrc,S+
+Glass Cannon,metasrc,S
+Glass Cannon II,metasrc,S+
+Gold Destiny,metasrc,D
+Gold Destiny+,metasrc,C
+Golden Gamble,metasrc,B
+Golden Gamble+,metasrc,A
+Golden Gamble++,metasrc,S
+Good FOURtune,metasrc,S+
+Good For Something,metasrc,B
+Group Hug,metasrc,C
+Group Hug II,metasrc,D
+Hard Bargain,metasrc,D
+He's Electric,metasrc,S
+Healing Orbs,metasrc,B
+Healing Orbs II,metasrc,B
+Heart of Steel,metasrc,C
+Heartsteel Circlet,metasrc,D
+Heartsteel Crown,metasrc,A
+Heartsteel Prismatic Tour,metasrc,C
+Heartsteel Prismatic Tour+,metasrc,C
+Hedge Fund,metasrc,B
+Heroic Grab Bag,metasrc,B
+Heroic Grab Bag+,metasrc,B
+Heroic Grab Bag++,metasrc,A
+High Rolling,metasrc,B
+Hitmaker Circlet,metasrc,D
+Hitmaker Crown,metasrc,S
+Hold the Line,metasrc,B
+Hustler,metasrc,B
+Illbeats Circlet,metasrc,D
+Illbeats Crown,metasrc,A
+Immortalized in Theater,metasrc,B
+Infinity Protection,metasrc,S
+Invested+,metasrc,A
+Invested++,metasrc,S
+Investment Strategy,metasrc,D
+Investment Strategy II,metasrc,B
+Ionic Spark Circlet,metasrc,C
+Ionic Spark Crown,metasrc,D
+Ionic Spark Prismatic Tour,metasrc,B
+Ionic Spark Prismatic Tour+,metasrc,B
+Iron Assets,metasrc,S+
+"It's Me, Baby",metasrc,A
+Item Grab Bag,metasrc,A
+Jazz Circlet,metasrc,C
+Jazz Crown,metasrc,S
+Jeweled Lotus,metasrc,S+
+Jeweled Lotus II,metasrc,S+
+K/DA Circlet,metasrc,C
+K/DA Crown,metasrc,C
+K/DA Prismatic Tour,metasrc,A
+K/DA Prismatic Tour+,metasrc,B
+Keeping Tempo,metasrc,B
+Kick Start,metasrc,S
+Kingslayer,metasrc,A
+Knowledge Download,metasrc,B
+Knowledge Download II,metasrc,C
+Late Game Scaling,metasrc,S
+Late Game Specialist,metasrc,D
+Latent Forge,metasrc,A
+Legion Of Threes,metasrc,B
+Level Up!,metasrc,S+
+Lifeguard on Duty,metasrc,C
+Light up the Sky,metasrc,S+
+Living Forge,metasrc,A
+Lucky Gloves,metasrc,A
+Lucky Gloves+,metasrc,S
+Luxury Subscription,metasrc,B
+Mad Science,metasrc,B
+Makeshift Armor,metasrc,B
+Makeshift Armor II,metasrc,C
+Management Track,metasrc,B
+Management Track+,metasrc,S
+Marksman Apprentice,metasrc,B
+Max Build,metasrc,B
+Min-Max,metasrc,A
+Missed Connections,metasrc,S
+Money Hungry,metasrc,D
+Money Hungry+,metasrc,B
+Money Monsoon,metasrc,S+
+NO SCOUT NO PIVOT,metasrc,D
+Nesting Anvils,metasrc,D
+Nesting Anvils+,metasrc,D
+One Buff Two Buff,metasrc,A
+One Twos Three,metasrc,A
+"One, Two, Five!",metasrc,S
+Our Hearts Aligned,metasrc,A
+Pain into Passion,metasrc,S
+Pandora's Bench,metasrc,S+
+Pandora's Box,metasrc,C
+Pandora's Items,metasrc,A
+Pandora's Items II+,metasrc,A
+Pandora's Items III,metasrc,S
+Partial Ascension,metasrc,D
+Patience Is A Virtue,metasrc,C
+Patient Study,metasrc,S
+Pentakill Circlet,metasrc,B
+Pentakill Crown,metasrc,A
+Pentakill Prismatic Tour,metasrc,C
+Pentakill Prismatic Tour+,metasrc,B
+Pilfer,metasrc,C
+Piñata,metasrc,B
+Plot Armor,metasrc,C
+Portable Forge,metasrc,S+
+Prismatic Destiny,metasrc,D
+Prismatic Destiny+,metasrc,D
+Prismatic Ticket,metasrc,A
+Promised Protection,metasrc,C
+Punch Line,metasrc,B
+Pyramid Scheme,metasrc,S
+Quick Streaks,metasrc,B
+Radiant Rascal,metasrc,B
+Radiant Relics,metasrc,S+
+Randuin's Omen,metasrc,B
+Rare Collection,metasrc,B
+Recombobulator,metasrc,S+
+Renegade Circlet,metasrc,A
+Renegade Crown,metasrc,A
+Replication,metasrc,S
+Reunion Show,metasrc,B
+Reunion Show II,metasrc,D
+Rock All Nite,metasrc,A
+Rock Circlet,metasrc,A
+Rock Crown,metasrc,A
+Rolling For Days,metasrc,A
+Royalties,metasrc,S+
+Running Wild,metasrc,A
+Sacrificial Dummy,metasrc,A
+Salvage Bin,metasrc,A
+Salvage Bin+,metasrc,S
+Seraphim's Staff,metasrc,B
+Shimmerscale Essence,metasrc,A
+Shopping Spree,metasrc,A
+Silver Destiny,metasrc,D
+Silver Destiny+,metasrc,D
+Silver Destiny++,metasrc,C
+Silver Spoon,metasrc,B
+Slammin',metasrc,S+
+Slammin'+,metasrc,S
+Slayer Circlet,metasrc,B
+Slayer Crown,metasrc,A
+Slice of Life,metasrc,S
+Slightly Magic Roll,metasrc,D
+Small Grab Bag,metasrc,S
+Small Squad,metasrc,B
+Solo Leveling,metasrc,D
+Solo Plate,metasrc,S
+Soul Awakening,metasrc,B
+Speedy Double Kill,metasrc,S+
+Spirit Of Redemption,metasrc,S
+Spreading Roots,metasrc,C
+Spreading Roots+,metasrc,B
+Staffsmith,metasrc,A
+Staffsmith II,metasrc,A
+Stakeholder Management,metasrc,B
+Stakeholder Management+,metasrc,A
+Star Power,metasrc,S+
+Star of the Show,metasrc,A
+Stats On Stats,metasrc,C
+Stats On Stats II,metasrc,C
+Strange Duet,metasrc,D
+Strange Duet II,metasrc,D
+Strange Duet III,metasrc,C
+Submit to the Pit,metasrc,C
+Sweet Treats,metasrc,D
+Swiftstriker Circlet,metasrc,B
+Swiftstriker Crown,metasrc,B
+Sword Overflow,metasrc,D
+Swordsmith,metasrc,S+
+Swordsmith II,metasrc,A
+Tactician's Kitchen,metasrc,S
+Tank Apprentice,metasrc,A
+Team Building,metasrc,A
+The Drop,metasrc,D
+The Drop II,metasrc,C
+The Golden Dragon,metasrc,D
+The Golden Egg,metasrc,C
+The Immortal Journey,metasrc,B
+The Tower,metasrc,S
+The Trait Tree,metasrc,C
+The Trait Tree+,metasrc,B
+Three Steps Ahead,metasrc,B
+Tibbers! I Can't See the Stage,metasrc,A
+Time Skip,metasrc,B
+Trade Sector,metasrc,S
+Trade Sector+,metasrc,S+
+Trait Ladder,metasrc,A
+True Damage Circlet,metasrc,C
+True Damage Crown,metasrc,A
+True Damage Prismatic Tour,metasrc,C
+Twin Guardians,metasrc,A
+U.R.F,metasrc,A
+Unearthed Treasure,metasrc,B
+Upward Mobility,metasrc,S+
+Urf's Grab Bag,metasrc,C
+Verticality,metasrc,B
+Verticality II,metasrc,A
+Verticality III,metasrc,A
+Wand Overflow,metasrc,C
+Warpath,metasrc,S
+We Stick Together,metasrc,B
+Weight The Worth,metasrc,A
+World Tour,metasrc,B
+Worth the Wait,metasrc,B
+Worth the Wait II,metasrc,B
+Woven Magic,metasrc,B
+Young and Wild and Free,metasrc,S
+Zeke's Herald,metasrc,B
+Zz'Rot Portal,metasrc,B
+reroll.exe,metasrc,A
+3/4 Time,pivottft,B
+4/4 Time,pivottft,A
+Advanced Loan,pivottft,B
+Advanced Loan+,pivottft,B
+Aim High,pivottft,C
+All That Shimmers,pivottft,B
+All That Shimmers+,pivottft,B
+Arcane Viktor-y,pivottft,B
+Arcanist Circlet,pivottft,C
+Arcanist Crown,pivottft,B
+Armed and Generous,pivottft,B
+Armor Stand,pivottft,C
+Ascension,pivottft,B
+Augmented Power,pivottft,B
+Axe Crescendo,pivottft,B
+Backline Blueprint,pivottft,A
+Backup Bows,pivottft,B
+Band of Thieves,pivottft,A
+Band of Thieves II,pivottft,A
+Band of Thieves II+,pivottft,A
+Band of Thieves II++,pivottft,A
+Baron's Lair,pivottft,S
+Battle of the Bands,pivottft,B
+Beach Pop Circlet,pivottft,C
+Beach Pop Crown,pivottft,B
+Belt Overflow,pivottft,B
+Beltsmith,pivottft,B
+Beltsmith II,pivottft,A
+Big Grab Bag,pivottft,A
+Big Solo,pivottft,B
+Birthday Present,pivottft,A
+Birthday Reunion,pivottft,A
+Bite Marks,pivottft,B
+Blind Box,pivottft,B
+Blind Box II,pivottft,B
+Blind Box II+,pivottft,B
+Blind Box+,pivottft,B
+Blind Box++,pivottft,B
+Bodyguard Training,pivottft,A
+Bonus Gifts,pivottft,C
+Bonus Gifts+,pivottft,C
+Booster Box,pivottft,A
+Booster Pack,pivottft,A
+Booster Pack+,pivottft,S
+Booster Pack++,pivottft,S
+Boxing Lessons,pivottft,B
+Branching Out,pivottft,S
+Branching Out+,pivottft,S
+Build A Bud,pivottft,C
+Bundle o' Shrooms,pivottft,B
+Bundle o' Shrooms II,pivottft,B
+Buried Treasures III,pivottft,B
+Calculated Loss,pivottft,B
+Call To Chaos,pivottft,B
+Called Shot,pivottft,C
+Capital Gains,pivottft,B
+Capital Gains II,pivottft,A
+Caretaker's Ally,pivottft,A
+Caretaker's Favor,pivottft,A
+Carve a Path,pivottft,A
+Caster Apprentice,pivottft,B
+Celestial Blessing,pivottft,B
+Celestial Blessing II,pivottft,B
+Celestial Blessing III,pivottft,B
+Chalice of Power,pivottft,B
+Champ Delivery,pivottft,A
+Champ Delivery+,pivottft,A
+Champ Delivery++,pivottft,A
+Champion Airdrop,pivottft,B
+Cheat Code,pivottft,C
+Cheat Code II,pivottft,C
+Cheat Code III,pivottft,C
+Choreographer Circlet,pivottft,C
+Choreographer Crown,pivottft,B
+Classical Circlet,pivottft,C
+Classical Crown,pivottft,B
+Clear Mind,pivottft,B
+Cloning,pivottft,B
+Cluttered Mind,pivottft,A
+Cognitive Overload,pivottft,B
+Comeback Story,pivottft,B
+Commerce Core,pivottft,A
+Component Buffet,pivottft,A
+Component Quest,pivottft,B
+Construct a Companion,pivottft,B
+Cooking Pot,pivottft,B
+Corrosion,pivottft,B
+Counting Stars,pivottft,B
+Crafted Crafting,pivottft,B
+Crit Rune,pivottft,B
+Crit Rune+,pivottft,B
+Cry Me A River,pivottft,B
+Cursed Crown,pivottft,B
+Cybernetic Implants,pivottft,A
+Cybernetic Uplink,pivottft,A
+Dance Party,pivottft,B
+Dancin' n' Prancin',pivottft,B
+Deadlier Blades,pivottft,B
+Deadlier Caps,pivottft,B
+Death by a Thousand Cuts,pivottft,B
+Deathbringer,pivottft,B
+Dig on This,pivottft,B
+Double Trouble,pivottft,B
+Dummify,pivottft,C
+Duo Queue,pivottft,A
+Duplicator Deal,pivottft,C
+Early Learnings,pivottft,B
+Electrocharge,pivottft,C
+Electrocharge II,pivottft,C
+Epic Rolldown,pivottft,S
+Epoch,pivottft,B
+Epoch+,pivottft,B
+Espresso,pivottft,B
+Exclusive Customization,pivottft,A
+Expected Unexpectedness,pivottft,B
+Expedition,pivottft,A
+Extra Buckles,pivottft,C
+FOURcing,pivottft,B
+Feeling Lucky,pivottft,B
+Feeling Lucky+,pivottft,B
+Fighter Apprentice,pivottft,B
+Fighter Flight,pivottft,B
+Fighter Flight II,pivottft,B
+Find Your Center,pivottft,B
+Flexible,pivottft,B
+Flowing Tears,pivottft,B
+Focused Fire,pivottft,B
+Forever Burning Brighter,pivottft,B
+Forge A Friend,pivottft,A
+Forged In Strength,pivottft,A
+Frontline Foundation,pivottft,S
+Future Focused,pivottft,C
+Gain 21 Gold,pivottft,B
+Gain 28 Gold,pivottft,A
+Gathering Storm,pivottft,B
+Giant and Mighty,pivottft,B
+Gilded Steel,pivottft,A
+Glass Cannon,pivottft,B
+Glass Cannon II,pivottft,B
+Gold Destiny,pivottft,A
+Gold Destiny+,pivottft,A
+Golden Gamble,pivottft,A
+Golden Gamble+,pivottft,A
+Golden Gamble++,pivottft,A
+Good FOURtune,pivottft,B
+Good For Something,pivottft,C
+Group Hug,pivottft,B
+Group Hug II,pivottft,A
+Hard Bargain,pivottft,B
+Hard Commit,pivottft,C
+He's Electric,pivottft,B
+Healing Orbs,pivottft,C
+Healing Orbs II,pivottft,B
+Heart of Steel,pivottft,B
+Heartsteel Circlet,pivottft,C
+Heartsteel Crown,pivottft,B
+Heartsteel Prismatic Tour,pivottft,A
+Heartsteel Prismatic Tour+,pivottft,A
+Hedge Fund,pivottft,B
+Heroic Grab Bag,pivottft,A
+Heroic Grab Bag+,pivottft,A
+Heroic Grab Bag++,pivottft,A
+High Rolling,pivottft,B
+Hitmaker Circlet,pivottft,C
+Hitmaker Crown,pivottft,A
+Hold the Line,pivottft,A
+Hustler,pivottft,C
+Illbeats Circlet,pivottft,C
+Illbeats Crown,pivottft,B
+Immortalized in Theater,pivottft,B
+Infinity Protection,pivottft,B
+Invested+,pivottft,B
+Invested++,pivottft,A
+Investment Strategy,pivottft,B
+Investment Strategy II,pivottft,C
+Ionic Spark Circlet,pivottft,C
+Ionic Spark Crown,pivottft,B
+Ionic Spark Prismatic Tour,pivottft,A
+Ionic Spark Prismatic Tour+,pivottft,A
+Iron Assets,pivottft,A
+"It's Me, Baby",pivottft,A
+Item Grab Bag,pivottft,A
+Jazz Circlet,pivottft,C
+Jazz Crown,pivottft,B
+Jeweled Lotus,pivottft,B
+Jeweled Lotus II,pivottft,B
+K/DA Circlet,pivottft,C
+K/DA Crown,pivottft,B
+K/DA Prismatic Tour,pivottft,A
+K/DA Prismatic Tour+,pivottft,A
+Keeping Tempo,pivottft,B
+Kick Start,pivottft,A
+Kingslayer,pivottft,A
+Knowledge Download,pivottft,B
+Knowledge Download II,pivottft,A
+Late Game Scaling,pivottft,A
+Late Game Specialist,pivottft,A
+Latent Forge,pivottft,S
+Legion Of Threes,pivottft,A
+Level Up!,pivottft,S
+Lifeguard on Duty,pivottft,B
+Light up the Sky,pivottft,B
+Living Forge,pivottft,A
+Lucky Gloves,pivottft,B
+Lucky Gloves+,pivottft,B
+Luxury Subscription,pivottft,B
+Mad Science,pivottft,B
+Magic Roll,pivottft,S
+Makeshift Armor,pivottft,B
+Makeshift Armor II,pivottft,B
+Management Track,pivottft,B
+Management Track+,pivottft,B
+Manager Circlet,pivottft,C
+Marksman Apprentice,pivottft,B
+Max Build,pivottft,A
+Min-Max,pivottft,C
+Missed Connections,pivottft,A
+Money Hungry,pivottft,A
+Money Hungry+,pivottft,B
+Money Monsoon,pivottft,B
+NO SCOUT NO PIVOT,pivottft,B
+Nesting Anvils,pivottft,A
+Nesting Anvils+,pivottft,A
+One Buff Two Buff,pivottft,B
+One Twos Three,pivottft,B
+"One, Two, Five!",pivottft,B
+Our Hearts Aligned,pivottft,B
+Pain into Passion,pivottft,B
+Pandora's Bench,pivottft,A
+Pandora's Box,pivottft,C
+Pandora's Items,pivottft,B
+Pandora's Items II,pivottft,B
+Pandora's Items II+,pivottft,B
+Pandora's Items II++,pivottft,B
+Pandora's Items III,pivottft,B
+Partial Ascension,pivottft,A
+Patience Is A Virtue,pivottft,A
+Patient Study,pivottft,A
+Pentakill Circlet,pivottft,C
+Pentakill Crown,pivottft,B
+Pentakill Prismatic Tour,pivottft,A
+Pentakill Prismatic Tour+,pivottft,A
+Pilfer,pivottft,C
+Piñata,pivottft,C
+Plot Armor,pivottft,B
+Portable Forge,pivottft,S
+Prismatic Destiny,pivottft,A
+Prismatic Destiny+,pivottft,B
+Prismatic Ticket,pivottft,A
+Promised Protection,pivottft,B
+Punch Line,pivottft,B
+Pyramid Scheme,pivottft,B
+Quick Streaks,pivottft,A
+Radiant Rascal,pivottft,B
+Radiant Relics,pivottft,B
+Randuin's Omen,pivottft,B
+Rare Collection,pivottft,B
+Recombobulator,pivottft,B
+Renegade Circlet,pivottft,C
+Renegade Crown,pivottft,B
+Replication,pivottft,A
+Reunion Show,pivottft,B
+Reunion Show II,pivottft,B
+Rock All Nite,pivottft,B
+Rock Circlet,pivottft,C
+Rock Crown,pivottft,B
+Rolling For Days,pivottft,S
+Royalties,pivottft,B
+Running Wild,pivottft,B
+Sacrificial Dummy,pivottft,C
+Salvage Bin,pivottft,A
+Salvage Bin+,pivottft,B
+Seraphim's Staff,pivottft,A
+Shimmerscale Essence,pivottft,B
+Shopping Spree,pivottft,A
+Silver Destiny,pivottft,A
+Silver Destiny+,pivottft,A
+Silver Destiny++,pivottft,A
+Silver Spoon,pivottft,B
+Slammin',pivottft,B
+Slammin'+,pivottft,A
+Slayer Circlet,pivottft,C
+Slayer Crown,pivottft,B
+Slice of Life,pivottft,A
+Slightly Magic Roll,pivottft,A
+Small Grab Bag,pivottft,A
+Small Squad,pivottft,B
+Solo Leveling,pivottft,C
+Solo Plate,pivottft,B
+Soul Awakening,pivottft,B
+Speedy Double Kill,pivottft,B
+Spirit Of Redemption,pivottft,A
+Spreading Roots,pivottft,S
+Spreading Roots+,pivottft,S
+Staffsmith,pivottft,A
+Staffsmith II,pivottft,A
+Stakeholder Management,pivottft,B
+Stakeholder Management+,pivottft,B
+Star Power,pivottft,B
+Star of the Show,pivottft,B
+Stats On Stats,pivottft,B
+Stats On Stats II,pivottft,B
+Strange Duet,pivottft,C
+Strange Duet II,pivottft,C
+Strange Duet III,pivottft,B
+Submit to the Pit,pivottft,B
+Sweet Treats,pivottft,B
+Swiftstriker Circlet,pivottft,C
+Swiftstriker Crown,pivottft,B
+Sword Overflow,pivottft,B
+Swordsmith,pivottft,A
+Swordsmith II,pivottft,A
+TONS of Stats!,pivottft,B
+Tactician's Kitchen,pivottft,S
+Tank Apprentice,pivottft,B
+Team Building,pivottft,B
+The Drop,pivottft,B
+The Drop II,pivottft,B
+The Golden Dragon,pivottft,A
+The Golden Egg,pivottft,C
+The Immortal Journey,pivottft,B
+The Tower,pivottft,B
+The Trait Tree,pivottft,S
+The Trait Tree+,pivottft,S
+Three Steps Ahead,pivottft,B
+Tibbers! I Can't See the Stage,pivottft,B
+Time Skip,pivottft,A
+Tons of Stats!,pivottft,B
+Trade Sector,pivottft,B
+Trade Sector+,pivottft,B
+Trait Ladder,pivottft,B
+True Damage Circlet,pivottft,C
+True Damage Crown,pivottft,B
+True Damage Prismatic Tour,pivottft,B
+Twin Guardians,pivottft,B
+U.R.F,pivottft,B
+Unearthed Treasure,pivottft,B
+Upward Mobility,pivottft,A
+Urf's Grab Bag,pivottft,B
+Verticality,pivottft,B
+Verticality II,pivottft,B
+Verticality III,pivottft,B
+Wand Overflow,pivottft,B
+Warpath,pivottft,B
+We Stick Together,pivottft,B
+Weight The Worth,pivottft,B
+World Tour,pivottft,B
+Worth the Wait,pivottft,A
+Worth the Wait II,pivottft,A
+Woven Magic,pivottft,B
+Young and Wild and Free,pivottft,B
+Zeke's Herald,pivottft,B
+Zz'Rot Portal,pivottft,C
+reroll.exe,pivottft,B
+3/4 Time,seemeta,A
+4/4 Time,seemeta,B
+Advanced Loan,seemeta,A
+Advanced Loan+,seemeta,B
+Aim High,seemeta,B
+All That Shimmers,seemeta,S
+All That Shimmers+,seemeta,A
+Arcane Viktor-y,seemeta,B
+Armed and Generous,seemeta,B
+Armor Stand,seemeta,B
+Ascension,seemeta,B
+Augmented Power,seemeta,B
+Backline Blueprint,seemeta,A
+Backup Bows,seemeta,A
+Band of Thieves,seemeta,B
+Band of Thieves II+,seemeta,B
+Band of Thieves II++,seemeta,B
+Baron's Lair,seemeta,S
+Battle of the Bands,seemeta,B
+Beach Pop Circlet,seemeta,B
+Beach Pop Crown,seemeta,A
+Belt Overflow,seemeta,A
+Beltsmith,seemeta,A
+Beltsmith II,seemeta,B
+Big Grab Bag,seemeta,A
+Big Solo,seemeta,B
+Birthday Present,seemeta,B
+Birthday Reunion,seemeta,B
+Blind Box,seemeta,B
+Blind Box II,seemeta,S
+Blind Box II+,seemeta,A
+Bodyguard Training,seemeta,A
+Bonus Gifts,seemeta,A
+Bonus Gifts+,seemeta,B
+Booster Box,seemeta,B
+Booster Pack,seemeta,A
+Booster Pack+,seemeta,A
+Booster Pack++,seemeta,A
+Boxing Lessons,seemeta,A
+Branching Out,seemeta,S
+Branching Out+,seemeta,A
+Bronze For Life I,seemeta,B
+Bronze For Life II,seemeta,B
+Bundle o' Shrooms,seemeta,A
+Bundle o' Shrooms II,seemeta,A
+Buried Treasures III,seemeta,A
+Calculated Loss,seemeta,S
+Call to Chaos,seemeta,A
+Capital Gains,seemeta,B
+Capital Gains II,seemeta,B
+Caretaker's Ally,seemeta,A
+Caretaker's Favor,seemeta,B
+Carve a Path,seemeta,A
+Caster Apprentice,seemeta,A
+Celestial Blessing,seemeta,B
+Celestial Blessing II,seemeta,B
+Celestial Blessing III,seemeta,B
+Chalice of Power,seemeta,A
+Challenger's Grace,seemeta,B
+Champ Delivery,seemeta,B
+Champ Delivery+,seemeta,A
+Champ Delivery++,seemeta,A
+Champion Airdrop,seemeta,B
+Cheat Code,seemeta,A
+Cheat Code II,seemeta,A
+Cheat Code III,seemeta,B
+Choreographer Circlet,seemeta,B
+Choreographer Crown,seemeta,B
+Classical Crown,seemeta,B
+Cloning,seemeta,B
+Cluttered Mind,seemeta,A
+Cognitive Overload,seemeta,B
+Comeback Story,seemeta,B
+Commerce Core,seemeta,A
+Component Buffet,seemeta,A
+Component Quest,seemeta,B
+Construct a Companion,seemeta,B
+Cooking Pot,seemeta,B
+Crit Rune,seemeta,A
+Crit Rune+,seemeta,A
+Cry Me A River,seemeta,B
+Cybernetic Implants,seemeta,B
+Cybernetic Uplink,seemeta,B
+Deadlier Blades,seemeta,B
+Deadlier Caps,seemeta,B
+Death by a Thousand Cuts,seemeta,A
+Double Trouble,seemeta,B
+Duo Queue,seemeta,A
+Duplicator Deal,seemeta,A
+Early Learnings,seemeta,B
+Electrocharge II,seemeta,B
+Epic Rolldown,seemeta,S
+Epoch,seemeta,B
+Epoch+,seemeta,B
+Espresso,seemeta,B
+Exclusive Customization,seemeta,A
+Expected Unexpectedness,seemeta,A
+Explosive Growth,seemeta,A
+Explosive Growth+,seemeta,A
+FOURcing,seemeta,B
+Feeling Lucky,seemeta,A
+Fighter Flight II,seemeta,B
+Flexible,seemeta,B
+Flowing Tears,seemeta,A
+Forever Burning Brighter,seemeta,B
+Forged In Strength,seemeta,B
+Frontline Foundation,seemeta,B
+Gain 21 Gold,seemeta,A
+Giant and Mighty,seemeta,B
+Gilded Steel,seemeta,B
+Glass Cannon,seemeta,A
+Glass Cannon II,seemeta,A
+Gold Destiny+,seemeta,B
+Golden Gamble,seemeta,A
+Golden Gamble+,seemeta,A
+Golden Gamble++,seemeta,A
+Good FOURtune,seemeta,B
+Group Hug II,seemeta,B
+Hard Bargain,seemeta,B
+Healing Orbs II,seemeta,B
+Heart of Steel,seemeta,B
+Hedge Fund,seemeta,B
+Heroic Grab Bag,seemeta,A
+Heroic Grab Bag+,seemeta,A
+Heroic Grab Bag++,seemeta,A
+High Rolling,seemeta,A
+Hitmaker Crown,seemeta,B
+Hold the Line,seemeta,S
+Illbeats Crown,seemeta,B
+Immortalized in Theater,seemeta,A
+Infinity Protection,seemeta,B
+Invested+,seemeta,B
+Invested++,seemeta,A
+Iron Assets,seemeta,A
+"It's Me, Baby",seemeta,B
+Item Grab Bag,seemeta,A
+Jazz Crown,seemeta,B
+Jeweled Lotus,seemeta,B
+Jeweled Lotus II,seemeta,B
+K/DA Circlet,seemeta,B
+K/DA Crown,seemeta,B
+Kick Start,seemeta,A
+Kingslayer,seemeta,A
+Know Your Enemy,seemeta,B
+Knowledge Download,seemeta,A
+Late Game Scaling,seemeta,B
+Latent Forge,seemeta,A
+Legion of Threes,seemeta,A
+Level Up!,seemeta,B
+Lifeguard on Duty,seemeta,B
+Light up the Sky,seemeta,B
+Living Forge,seemeta,B
+Lucky Gloves,seemeta,B
+Lucky Gloves+,seemeta,B
+Mad Science,seemeta,S
+Magic Roll,seemeta,S
+Makeshift Armor II,seemeta,B
+Malicious Monetization,seemeta,B
+Marksman Apprentice,seemeta,A
+Max Build,seemeta,B
+Min-Max,seemeta,B
+Missed Connections,seemeta,A
+Money Hungry,seemeta,B
+Money Hungry+,seemeta,B
+Money Monsoon,seemeta,B
+NO SCOUT NO PIVOT,seemeta,B
+Nesting Anvils,seemeta,A
+Nesting Anvils+,seemeta,A
+One Buff Two Buff,seemeta,A
+Our Hearts Aligned,seemeta,B
+Pain into Passion,seemeta,S
+Pandora's Bench,seemeta,A
+Pandora's Box,seemeta,B
+Pandora's Items,seemeta,A
+Pandora's Items II+,seemeta,B
+Pandora's Items II++,seemeta,B
+Pandora's Items III,seemeta,B
+Patience Is A Virtue,seemeta,A
+Patient Study,seemeta,A
+Pentakill Crown,seemeta,B
+Plot Armor,seemeta,B
+Portable Forge,seemeta,A
+Prismatic Destiny,seemeta,B
+Prismatic Destiny+,seemeta,A
+Prismatic Ticket,seemeta,S
+Promised Protection,seemeta,S
+Pyramid Scheme,seemeta,B
+Radiant Relics,seemeta,B
+Randuin's Omen,seemeta,B
+Rare Collection,seemeta,A
+Renegade Circlet,seemeta,B
+Renegade Crown,seemeta,B
+Replication,seemeta,A
+Retribution,seemeta,B
+Reunion Show II,seemeta,B
+Rolling For Days,seemeta,S
+Royalties,seemeta,B
+Running Wild,seemeta,A
+Salvage Bin,seemeta,A
+Salvage Bin+,seemeta,A
+Seraphim's Staff,seemeta,B
+Shimmerscale Essence,seemeta,B
+Shopping Spree,seemeta,B
+Silver Destiny+,seemeta,A
+Silver Destiny++,seemeta,A
+Slammin',seemeta,B
+Slammin'+,seemeta,A
+Slayer Crown,seemeta,B
+Slice of Life,seemeta,A
+Slightly Magic Roll,seemeta,A
+Small Grab Bag,seemeta,A
+Small Squad,seemeta,B
+Solo Leveling,seemeta,A
+Solo Plate,seemeta,A
+Soul Awakening,seemeta,B
+Speedy Double Kill,seemeta,B
+Spirit of Redemption,seemeta,A
+Spreading Roots,seemeta,A
+Spreading Roots+,seemeta,A
+Staffsmith,seemeta,A
+Stakeholder Management,seemeta,A
+Stakeholder Management+,seemeta,A
+Stand United,seemeta,A
+Star Power,seemeta,S
+Star of the Show,seemeta,A
+Strange Duet II,seemeta,B
+Strange Duet III,seemeta,B
+Submit to the Pit,seemeta,B
+Sweet Treats,seemeta,B
+Swiftstriker Crown,seemeta,B
+Sword Overflow,seemeta,A
+Swordsmith,seemeta,A
+TONS of Stats!,seemeta,A
+Tactician's Kitchen,seemeta,A
+Tank Apprentice,seemeta,A
+The Drop,seemeta,S
+The Drop II,seemeta,S
+The Golden Dragon,seemeta,B
+The Trait Tree,seemeta,S
+The Trait Tree+,seemeta,S
+Three Steps Ahead,seemeta,A
+Tibbers! I Can't See the Stage,seemeta,B
+Time Skip,seemeta,A
+Tons of Stats!,seemeta,B
+Trade Sector,seemeta,A
+Trade Sector+,seemeta,B
+Trait Ladder,seemeta,B
+True Damage Crown,seemeta,B
+Twin Guardians,seemeta,S
+U.R.F,seemeta,B
+Unearthed Treasure,seemeta,B
+Upward Mobility,seemeta,B
+Urf's Grab Bag,seemeta,B
+Verticality II,seemeta,B
+Verticality III,seemeta,B
+Wand Overflow,seemeta,A
+Warpath,seemeta,B
+We Stick Together,seemeta,B
+Weight The Worth,seemeta,B
+World Tour,seemeta,A
+Worth the Wait,seemeta,B
+Worth the Wait II,seemeta,A
+Woven Magic,seemeta,A
+Zeke's Herald,seemeta,B
+Zz'Rot Portal,seemeta,B
+reroll.exe,seemeta,A

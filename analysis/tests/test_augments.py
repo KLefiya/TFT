@@ -223,3 +223,13 @@ def test_gemini_backend_retries_busy_then_skips():
         "k", transport=httpx.MockTransport(lambda r: httpx.Response(503)), sleep=waits.append
     )
     assert busy("p") is None and len(waits) == RETRIES
+
+
+def test_large_gold_over_time_without_rounds_counts_once():
+    from tft_analysis.augments.ranker import effect_value
+
+    v = EffectValues(per_level=-1.0)
+    per_round = effect_value(Effect(kind="gold_over_time", amount=3), None, v)
+    lump = effect_value(Effect(kind="gold_over_time", amount=27), None, v)
+    assert lump == effect_value(Effect(kind="gold_now", amount=27), None, v)
+    assert abs(per_round) > abs(lump)  # 每回合 3 金 × 10 回合 > 一次 27 金
