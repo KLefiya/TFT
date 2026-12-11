@@ -52,7 +52,8 @@ SYSTEM_PROMPT = """你是云顶之弈（TFT）的规则分析助手。你会收�
 - 能归入 trait_bonus / completed_item / item_component / special_item / gold_now / gold_over_time /
   xp_now / xp_over_time / free_rerolls / unit_grant 的就归入这些类别；
   纯战斗属性归 combat_stat；其余归 other。
-  「刷新商店」「重随商店」一类的效果是 free_rerolls；送纹章是 trait_bonus（target 填羁绊）；送弈子是 unit_grant。
+  「刷新商店」「重随商店」一类的效果是 free_rerolls；
+  送纹章是 trait_bonus（target 填羁绊）；送弈子是 unit_grant。
 - 一个海克斯可以有多个效果。随机给的东西按期望数量填写。
 - gold_over_time / xp_over_time 只用于每回合重复获得的金币或经验，amount 填每回合的数量，
   知道持续多少回合就填 rounds；
