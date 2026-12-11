@@ -295,7 +295,7 @@ def tag_augments_cmd(
 
     s = Settings()
     data = json.loads(static_file.read_text(encoding="utf-8"))
-    catalog = [{**a, "tier": augment_tier(a["api_name"])} for a in data["augments"]]
+    catalog = [{**a, "tier": a.get("tier") or augment_tier(a["api_name"])} for a in data["augments"]]
     s.knowledge_dir.mkdir(parents=True, exist_ok=True)
     (s.knowledge_dir / "augment_catalog.json").write_text(
         json.dumps(catalog, ensure_ascii=False, indent=1), encoding="utf-8"
@@ -312,10 +312,10 @@ def tag_augments_cmd(
     typer.echo(f"海克斯 {len(catalog)} 个，已有标签 {len(tags)} 个")
 
 
-def _match_ids(s: Settings) -> tuple[int | None, set[str]]:
-    """库里最新赛季的赛季号和出现过的弈子 ID，用来核对静态数据。采集任务正在写库时返回空。"""
+def _match_ids(s: Settings) -> tuple[int | None, set[str], set[str]]:
+    """库里最新赛季的赛季号、出现过的弈子 ID 和装备 ID，用来核对静态数据。采集任务正在写库时返回空。"""
     if not s.db_path.exists():
-        return None, set()
+        return None, set(), set()
     import duckdb
 
     from .analytics.comps import latest_set
@@ -328,9 +328,14 @@ def _match_ids(s: Settings) -> tuple[int | None, set[str]]:
             "WHERE m.tft_set_number = ?",
             [n],
         ).fetchall()
+        items = wh.con.execute(
+            "SELECT DISTINCT unnest(u.items) FROM units u JOIN matches m USING (match_id) "
+            "WHERE m.tft_set_number = ?",
+            [n],
+        ).fetchall()
     except duckdb.IOException:  # 采集任务正在写库（DuckDB 单写者），这次就不核对了
-        return None, set()
-    return n, {r[0] for r in rows}
+        return None, set(), set()
+    return n, {r[0] for r in rows}, {r[0] for r in items}
 
 
 @app.command()
@@ -344,9 +349,10 @@ def static(
     """下载并精简当前版本的静态数据，核对它和对局数据是否同一赛季，并把装备合成表写进知识库。"""
     from .analytics.items import recipes_from_static, translate_recipes
     from .static_data import cdragon, ddragon
+    from .static_data.reference import apply_augment_tiers, reference_recipes
 
     s = Settings()
-    match_set, match_units = _match_ids(s)
+    match_set, match_units, match_items = _match_ids(s)
 
     def fetch(src: str) -> Path:
         if src == "cdragon":
@@ -384,7 +390,14 @@ def static(
             fg="yellow",
         )
 
+    # Data Dragon 没有海克斯品质：用人工交叉核对的参考表补上，写回静态数据文件，tag-augments 会读到
+    if not any(a.get("tier") for a in data["augments"]) and (n := apply_augment_tiers(data)):
+        path.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+        typer.echo(f"海克斯品质按参考表补上 {n}/{len(data['augments'])} 个")
+
     recipes = recipes_from_static(data)
+    if not recipes and (recipes := reference_recipes(data, match_items)):
+        typer.echo(f"配方来自人工交叉核对的参考表：{len(recipes)} 件")
     if not recipes and fallback_from:  # Data Dragon 没有配方：把 CommunityDragon 的旧配方按装备名搬过来
         recipes = translate_recipes(fallback_from, data)
         typer.echo(f"配方按装备名从第 {fallback_from.get('set_number')} 赛季搬过来：{len(recipes)} 件")
