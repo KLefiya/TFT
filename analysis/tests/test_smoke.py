@@ -15,7 +15,7 @@ def test_smoke_on_synthetic_knowledge():
         {"api_name": f"TFTX_Aug{t}{i}", "name": f"Aug {t}{i}", "tier": t} for t in (2, 3) for i in range(4)
     ]
     k.augment_tags = {
-        a["api_name"]: _tags(a["api_name"], Effect(kind="completed_item", amount=1 + i))
+        a["api_name"]: _tags(a["api_name"], Effect(kind="completed_item", amount=1 + i % 3))
         for i, a in enumerate(k.augment_catalog)
     }
     k.effect_values = EffectValues(per_item_global=-0.3)

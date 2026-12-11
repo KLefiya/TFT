@@ -13,7 +13,7 @@ import random
 from dataclasses import dataclass, field
 
 from ..analytics.knowledge import Knowledge
-from ..augments.ranker import augment_tier
+from ..augments.ranker import UNMODELED, augment_tier
 from ..state import parse_event, reduce
 from .app import GameSession
 from .workflow import plan_for
@@ -107,6 +107,11 @@ def run_smoke(k: Knowledge, events: list[dict]) -> SmokeReport:
             for o in opts:
                 if not o["name"] or o["name"] == o["api_name"]:
                     rep.problems.append(f"海克斯没有显示名：{o['api_name']}")
+            big = [o["name"] or o["api_name"] for o in opts if abs(o["delta_placement"]) > 1.0]
+            if big:
+                rep.problems.append(
+                    f"{t.state.stage}-{t.state.round} 单个海克斯影响超过 1 名，量级可疑：{big}"
+                )
             if all(o["delta_placement"] == 0 for o in opts):
                 rep.problems.append(f"{t.state.stage}-{t.state.round} 三个海克斯分数全是 0，排序没有意义")
             exp = recs.get("augment_explanation", {}).get("text")
@@ -116,7 +121,9 @@ def run_smoke(k: Knowledge, events: list[dict]) -> SmokeReport:
                 rep.sections[f"海克斯理由 {t.state.stage}-{t.state.round}"] = exp
     recs = session.recommendations
     comps = recs.get("comps") or []
-    rep.sections["推荐阵容"] = "；".join(f"{c.get('name')} {c.get('sort_key', 0):.2f}" for c in comps[:3])
+    rep.sections["推荐阵容"] = "；".join(
+        f"{c['name']} 预计 {c['est_placement']:.2f} 名（重合 {c['overlap']:.0%}）" for c in comps[:3]
+    )
     pre = recs.get("augment_preranking") or {}
     rep.sections["海克斯预排序"] = "；".join(
         f"{col} {len(v)} 个，第一 {v[0]['name'] or v[0]['api_name']}" for col, v in pre.items() if v
@@ -136,6 +143,12 @@ def run_smoke(k: Knowledge, events: list[dict]) -> SmokeReport:
         empty_plan = key == "items" and not (items.get("targets") or items.get("actions"))
         if not recs.get(key) or empty_plan:
             rep.problems.append(f"{label}一栏是空的")
+    kinds = [{e.kind in UNMODELED for e in t.effects} for t in k.augment_tags.values()]
+    full, partial = sum(ks == {False} for ks in kinds), sum(ks == {True, False} for ks in kinds)
+    rest = len(kinds) - full - partial
+    rep.sections["海克斯标签覆盖"] = (
+        f"{len(kinds)} 个有标签：全部可定价 {full}，部分 {partial}，完全不可定价 {rest}"
+    )
     if "unknown" in pre:
         rep.problems.append(f"{len(pre['unknown'])} 个海克斯品质未知（预排序里进了 unknown 列）")
     if seen_options < 3:
