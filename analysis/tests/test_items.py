@@ -80,3 +80,34 @@ def test_recipes_from_static():
         ]
     }
     assert recipes_from_static(static) == {"IE": ("TFT_Item_BFSword", "TFT_Item_SparringGloves")}
+
+
+def test_translate_recipes_by_item_name():
+    from tft_analysis.analytics.items import translate_recipes
+
+    old = {
+        "items": [
+            {"api_name": "TFT_Item_BFSword", "name": "B.F. Sword", "composition": []},
+            {"api_name": "TFT_Item_NegatronCloak", "name": "Negatron Cloak", "composition": []},
+            {
+                "api_name": "TFT_Item_Bloodthirster",
+                "name": "Bloodthirster",
+                "composition": ["TFT_Item_BFSword", "TFT_Item_NegatronCloak"],
+            },
+            {
+                "api_name": "TFT_Item_Removed",
+                "name": "Removed Item",
+                "composition": ["TFT_Item_BFSword", "TFT_Item_BFSword"],
+            },
+        ]
+    }
+    new = {
+        "items": [
+            {"api_name": "DA_Component_BFSword", "name": "B.F. Sword", "composition": []},
+            {"api_name": "DA_Component_NegatronCloak", "name": "Negatron Cloak", "composition": []},
+            {"api_name": "DA_Bloodthirster", "name": "Bloodthirster", "composition": []},
+        ]
+    }
+    assert translate_recipes(old, new) == {
+        "DA_Bloodthirster": ("DA_Component_BFSword", "DA_Component_NegatronCloak")
+    }  # 新赛季没有的装备丢掉
