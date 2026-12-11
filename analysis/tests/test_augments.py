@@ -202,11 +202,13 @@ def test_gemini_backend_retries_busy_then_skips():
 
     from tft_analysis.augments.tagger import RETRIES, gemini_backend
 
-    codes = iter([503, 429])
+    codes = iter([503, "drop", 429])
     ok = AugmentTagBatch(augments=[_tags("A", Effect(kind="gold_now", amount=1))]).model_dump_json()
 
     def handler(req):
         code = next(codes, 200)
+        if code == "drop":
+            raise httpx.RemoteProtocolError("Server disconnected without sending a response")
         if code != 200:
             return httpx.Response(code)
         return httpx.Response(
@@ -215,7 +217,7 @@ def test_gemini_backend_retries_busy_then_skips():
 
     waits = []
     call = gemini_backend("k", transport=httpx.MockTransport(handler), backoff=1, sleep=waits.append)
-    assert call("p").augments[0].api_name == "A" and waits == [1, 2]
+    assert call("p").augments[0].api_name == "A" and waits == [1, 2, 4]
 
     # 一直繁忙：重试完返回 None（跳过这一批），不抛异常
     waits.clear()

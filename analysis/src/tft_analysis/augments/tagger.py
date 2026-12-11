@@ -147,16 +147,22 @@ def gemini_backend(
         }
         # 免费额度下 503（模型繁忙）和 429（限流）很常见：等一会儿重试；
         # 重试完还不行就跳过这一批（下次运行会补上），不让一批的失败中断整个运行
+        # 断线（服务器不回应就关连接）也按可重试处理
+        r = None
         for attempt in range(RETRIES + 1):
-            r = http.post(GEMINI_URL.format(model=model), headers={"x-goog-api-key": api_key}, json=body)
-            if r.status_code not in RETRY_STATUS:
+            try:
+                r = http.post(GEMINI_URL.format(model=model), headers={"x-goog-api-key": api_key}, json=body)
+                problem = r.status_code if r.status_code in RETRY_STATUS else None
+            except httpx.TransportError as exc:
+                r, problem = None, type(exc).__name__
+            if problem is None:
                 break
             if attempt < RETRIES:
                 wait = backoff * 2**attempt
-                log.info("Gemini 返回 %d，%.0f 秒后重试（%d/%d）", r.status_code, wait, attempt + 1, RETRIES)
+                log.info("Gemini 出错（%s），%.0f 秒后重试（%d/%d）", problem, wait, attempt + 1, RETRIES)
                 sleep(wait)
-        if r.status_code in RETRY_STATUS:
-            log.warning("Gemini 一直返回 %d，这一批先跳过，下次运行重试", r.status_code)
+        if r is None or r.status_code in RETRY_STATUS:
+            log.warning("Gemini 一直出错，这一批先跳过，下次运行重试")
             return None
         r.raise_for_status()
         cand = (r.json().get("candidates") or [{}])[0]
