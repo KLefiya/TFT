@@ -312,34 +312,83 @@ def tag_augments_cmd(
     typer.echo(f"海克斯 {len(catalog)} 个，已有标签 {len(tags)} 个")
 
 
+def _match_ids(s: Settings) -> tuple[int | None, set[str]]:
+    """库里最新赛季的赛季号和出现过的弈子 ID，用来核对静态数据。采集任务正在写库时返回空。"""
+    if not s.db_path.exists():
+        return None, set()
+    import duckdb
+
+    from .analytics.comps import latest_set
+
+    try:
+        wh = Warehouse(s.db_path)
+        n = latest_set(wh)
+        rows = wh.con.execute(
+            "SELECT DISTINCT u.character_id FROM units u JOIN matches m USING (match_id) "
+            "WHERE m.tft_set_number = ?",
+            [n],
+        ).fetchall()
+    except duckdb.IOException:  # 采集任务正在写库（DuckDB 单写者），这次就不核对了
+        return None, set()
+    return n, {r[0] for r in rows}
+
+
 @app.command()
-def static(out_dir: Path = typer.Option(Path("../data/static")), locale: str = "en_us") -> None:
-    """下载并精简当前版本的静态数据（CommunityDragon），并把装备合成表写进知识库。"""
+def static(
+    out_dir: Path = typer.Option(Path("../data/static")),
+    locale: str = "en_us",
+    source: str = typer.Option(
+        "auto", help="cdragon / ddragon / auto（先 CommunityDragon，赛季对不上就换 Riot 官方 Data Dragon）"
+    ),
+) -> None:
+    """下载并精简当前版本的静态数据，核对它和对局数据是否同一赛季，并把装备合成表写进知识库。"""
     from .analytics.items import recipes_from_static
-    from .static_data.cdragon import download
+    from .static_data import cdragon, ddragon
 
-    path = download(out_dir, locale=locale)
-    recipes = recipes_from_static(json.loads(path.read_text(encoding="utf-8")))
     s = Settings()
-    s.knowledge_dir.mkdir(parents=True, exist_ok=True)
-    (s.knowledge_dir / "item_recipes.json").write_text(json.dumps(recipes, indent=1), encoding="utf-8")
-    typer.echo(f"{path}（合成表 {len(recipes)} 件）")
-    static_set = json.loads(path.read_text(encoding="utf-8")).get("set_number")
-    if s.db_path.exists():
-        import duckdb
+    match_set, match_units = _match_ids(s)
 
-        from .analytics.comps import latest_set
+    def fetch(src: str) -> Path:
+        if src == "cdragon":
+            return cdragon.download(out_dir, locale=locale)
+        lang, _, region = locale.partition("_")
+        return ddragon.download(out_dir, locale=f"{lang}_{region.upper()}")
 
-        try:
-            match_set = latest_set(Warehouse(s.db_path))
-        except duckdb.IOException:  # 采集任务正在写库（DuckDB 单写者），这次就不比对了
-            match_set = None
-        if match_set and static_set != match_set:
-            typer.secho(
-                f"⚠️ 静态数据是第 {static_set} 赛季，对局数据是第 {match_set} 赛季：弈子 ID 对不上，"
-                "海克斯标签和合成表要等 CommunityDragon 更新后再生成",
-                fg="yellow",
-            )
+    path = fetch("cdragon" if source == "auto" else source)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if source == "auto" and match_set and data.get("set_number") != match_set:
+        typer.echo(
+            f"CommunityDragon 是第 {data.get('set_number')} 赛季，对局是第 {match_set} 赛季，改用 Data Dragon"
+        )
+        path = fetch("ddragon")
+        data = json.loads(path.read_text(encoding="utf-8"))
+    typer.echo(
+        f"{path}：第 {data.get('set_number')} 赛季，"
+        f"弈子 {len(data['champions'])}、海克斯 {len(data['augments'])}"
+    )
+
+    # 交叉核对：对局里出现过的弈子，静态数据里应该都有
+    if match_units:
+        static_units = {c["api_name"] for c in data["champions"]}
+        missing = sorted(match_units - static_units)
+        covered = 1 - len(missing) / len(match_units)
+        typer.echo(f"核对：对局里的 {len(match_units)} 种弈子，静态数据覆盖 {covered:.0%}")
+        if missing:
+            typer.echo(f"  没覆盖到的（前 10 个）：{', '.join(missing[:10])}")
+    if match_set and data.get("set_number") != match_set:
+        typer.secho(
+            f"⚠️ 静态数据是第 {data.get('set_number')} 赛季，对局数据是第 {match_set} 赛季：弈子 ID 对不上，"
+            "海克斯标签和合成表要等数据源更新后再生成",
+            fg="yellow",
+        )
+
+    recipes = recipes_from_static(data)
+    if recipes:  # Data Dragon 没有合成配方：不覆盖已有的合成表
+        s.knowledge_dir.mkdir(parents=True, exist_ok=True)
+        (s.knowledge_dir / "item_recipes.json").write_text(json.dumps(recipes, indent=1), encoding="utf-8")
+        typer.echo(f"合成表 {len(recipes)} 件")
+    else:
+        typer.echo("这个来源没有合成配方，保留原来的合成表")
 
 
 @app.command()
