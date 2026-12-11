@@ -195,3 +195,31 @@ def test_gemini_backend_parses_structured_output(tmp_path):
     assert tags["A"].effects[0].amount == 10
     assert seen["key"] == "secret" and "secret" not in seen["url"]  # Key 只在请求头里
     assert "gemini-test:generateContent" in seen["url"]
+
+
+def test_gemini_backend_retries_busy_then_skips():
+    import httpx
+
+    from tft_analysis.augments.tagger import RETRIES, gemini_backend
+
+    codes = iter([503, 429])
+    ok = AugmentTagBatch(augments=[_tags("A", Effect(kind="gold_now", amount=1))]).model_dump_json()
+
+    def handler(req):
+        code = next(codes, 200)
+        if code != 200:
+            return httpx.Response(code)
+        return httpx.Response(
+            200, json={"candidates": [{"finishReason": "STOP", "content": {"parts": [{"text": ok}]}}]}
+        )
+
+    waits = []
+    call = gemini_backend("k", transport=httpx.MockTransport(handler), backoff=1, sleep=waits.append)
+    assert call("p").augments[0].api_name == "A" and waits == [1, 2]
+
+    # 一直繁忙：重试完返回 None（跳过这一批），不抛异常
+    waits.clear()
+    busy = gemini_backend(
+        "k", transport=httpx.MockTransport(lambda r: httpx.Response(503)), sleep=waits.append
+    )
+    assert busy("p") is None and len(waits) == RETRIES
