@@ -45,7 +45,7 @@ def normalize(raw: dict[str, dict]) -> dict:
         "champions": [
             {"api_name": c["id"], "name": c.get("name"), "cost": c.get("cost"), "traits": []}
             for c in champs
-            if 1 <= (c.get("cost") or 0) <= 5  # 排除召唤物、特殊单位（如 7 费大龙）
+            if (c.get("cost") or 0) >= 1  # 7 费的特殊单位（大龙等）对局里会出现，要保留；排除 0 费召唤物
         ],
         "traits": [
             {"api_name": t["id"], "name": t.get("name"), "breakpoints": []} for t in _entries(raw["trait"])

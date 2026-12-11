@@ -342,7 +342,7 @@ def static(
     ),
 ) -> None:
     """下载并精简当前版本的静态数据，核对它和对局数据是否同一赛季，并把装备合成表写进知识库。"""
-    from .analytics.items import recipes_from_static
+    from .analytics.items import recipes_from_static, translate_recipes
     from .static_data import cdragon, ddragon
 
     s = Settings()
@@ -356,7 +356,9 @@ def static(
 
     path = fetch("cdragon" if source == "auto" else source)
     data = json.loads(path.read_text(encoding="utf-8"))
+    fallback_from = None
     if source == "auto" and match_set and data.get("set_number") != match_set:
+        fallback_from = data
         typer.echo(
             f"CommunityDragon 是第 {data.get('set_number')} 赛季，对局是第 {match_set} 赛季，改用 Data Dragon"
         )
@@ -383,6 +385,9 @@ def static(
         )
 
     recipes = recipes_from_static(data)
+    if not recipes and fallback_from:  # Data Dragon 没有配方：把 CommunityDragon 的旧配方按装备名搬过来
+        recipes = translate_recipes(fallback_from, data)
+        typer.echo(f"配方按装备名从第 {fallback_from.get('set_number')} 赛季搬过来：{len(recipes)} 件")
     if recipes:  # Data Dragon 没有合成配方：不覆盖已有的合成表
         s.knowledge_dir.mkdir(parents=True, exist_ok=True)
         (s.knowledge_dir / "item_recipes.json").write_text(json.dumps(recipes, indent=1), encoding="utf-8")

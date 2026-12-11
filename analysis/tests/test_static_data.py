@@ -80,7 +80,7 @@ def test_ddragon_normalize_and_set_guess():
     }
     d = ddragon.normalize(raw)
     assert d["set_number"] == 19
-    assert [c["api_name"] for c in d["champions"]] == ["DA_19_Ahri", "DA_Alistar19"]  # 7 费特殊单位排除
+    assert [c["api_name"] for c in d["champions"]] == ["DA_19_Ahri", "DA_Alistar19", "DA_BaronNashor19"]
     assert d["augments"] == [
         {"api_name": "DA_AdvancedLoan", "name": "Advanced Loan", "desc": "Gain 24 Gold."}
     ]

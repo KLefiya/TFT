@@ -95,6 +95,26 @@ def stats_from_json(d: dict) -> dict[int, list[CarrierItems]]:
     }
 
 
+def translate_recipes(old: dict, new: dict) -> dict[str, tuple[str, str]]:
+    """把旧来源的合成配方按装备显示名搬到新来源的 ID 上。
+
+    Data Dragon 没有合成配方，但装备合成规则跨赛季基本不变（暴风大剑 + 负极斗篷 = 饮血剑），
+    只是 ID 变了（TFT_Item_Bloodthirster -> DA_Bloodthirster）。所以用 CommunityDragon 的旧配方，
+    按名字对上新 ID。三件装备里有一件名字对不上（新赛季删掉或改名），这条配方就丢掉，不猜。
+    """
+    old_name = {i["api_name"]: i.get("name") for i in old.get("items", [])}
+    new_id: dict[str, str] = {}
+    for i in new.get("items", []):
+        if i.get("name"):
+            new_id.setdefault(i["name"], i["api_name"])
+    out = {}
+    for item, (a, b) in recipes_from_static(old).items():
+        ids = [new_id.get(old_name.get(x) or "") for x in (item, a, b)]
+        if all(ids):
+            out[ids[0]] = tuple(sorted(ids[1:]))
+    return out
+
+
 def recipes_from_static(static: dict) -> dict[str, tuple[str, str]]:
     """静态数据 -> {成装: (散件1, 散件2)}。只保留两件散件合成的装备。"""
     return {
