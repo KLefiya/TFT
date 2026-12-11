@@ -102,6 +102,9 @@ class Warehouse:
             return self.con.execute(sql + " AND platform = ?", [platform]).fetchone()[0]
         return self.con.execute(sql).fetchone()[0]
 
+    def delete_player(self, puuid: str) -> None:
+        self.con.execute("DELETE FROM players WHERE puuid = ?", [puuid])
+
     def mark_player_crawled(self, puuid: str, when: datetime | None = None) -> None:
         self.con.execute("UPDATE players SET last_crawled_at = ? WHERE puuid = ?", [when or _now(), puuid])
 

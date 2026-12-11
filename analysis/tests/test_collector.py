@@ -3,6 +3,7 @@
 import json
 
 import httpx
+import pytest
 
 from tft_analysis.pipeline import collector
 from tft_analysis.riot.client import RiotClient
@@ -155,3 +156,38 @@ async def test_discovery_since_is_hard_floor():
     async with c:
         await collector.discover_matches(c, wh, tiers=["MASTER"], lookback_days=14, since=since)
     assert starts == [int(since.timestamp())]
+
+
+async def test_discovery_drops_undecryptable_puuid():
+    """换了别的应用的 Key 后，旧 PUUID 返回 400：跳过并删掉该玩家，不中断整个采集。"""
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        if "/by-puuid/old/" in req.url.path:
+            return httpx.Response(400, json={"status": {"message": "Bad Request - Exception decrypting old"}})
+        return httpx.Response(200, json=["NA1_1"])
+
+    wh = Warehouse(":memory:")
+    wh.upsert_players(
+        [
+            {"puuid": "old", "platform": "na1", "tier": "MASTER"},
+            {"puuid": "new", "platform": "na1", "tier": "MASTER"},
+        ]
+    )
+    c = RiotClient("k", "na1", rate_limits=[(1000, 1.0)], transport=httpx.MockTransport(handler))
+    async with c:
+        n = await collector.discover_matches(c, wh, tiers=["MASTER"])
+    assert n == 1
+    assert [p for p, _ in wh.players_to_crawl(["MASTER"])] == ["new"]
+
+
+async def test_discovery_other_400_is_raised_not_deleted():
+    def handler(req: httpx.Request) -> httpx.Response:
+        return httpx.Response(400, json={"status": {"message": "Bad Request - invalid startTime"}})
+
+    wh = Warehouse(":memory:")
+    wh.upsert_players([{"puuid": "p", "platform": "na1", "tier": "MASTER"}])
+    c = RiotClient("k", "na1", rate_limits=[(1000, 1.0)], transport=httpx.MockTransport(handler))
+    with pytest.raises(httpx.HTTPStatusError):
+        async with c:
+            await collector.discover_matches(c, wh, tiers=["MASTER"])
+    assert [p for p, _ in wh.players_to_crawl(["MASTER"])] == ["p"]

@@ -18,6 +18,8 @@ import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
+import httpx
+
 from ..riot.client import RiotAuthError, RiotClient
 from ..storage.db import Warehouse
 from .flatten import flatten_match
@@ -137,8 +139,9 @@ async def discover_matches(
     default_since = cutoff - timedelta(days=lookback_days)
     sem = asyncio.Semaphore(concurrency)
     new_total = 0
+    stale = 0
 
-    async def one(puuid: str, last: datetime | None) -> tuple[str, list[str], bool]:
+    async def one(puuid: str, last: datetime | None) -> tuple[str, list[str], bool | None]:
         start = last.replace(tzinfo=UTC) if last else default_since
         if since is not None:
             start = max(start, since)
@@ -146,13 +149,22 @@ async def discover_matches(
         complete = False
         async with sem:
             while len(ids) < matches_per_player:
-                page = await client.match_ids(
-                    puuid,
-                    count=min(PAGE_SIZE, matches_per_player - len(ids)),
-                    start=len(ids),
-                    start_time=int(start.timestamp()),
-                    end_time=int(cutoff.timestamp()),
-                )
+                try:
+                    page = await client.match_ids(
+                        puuid,
+                        count=min(PAGE_SIZE, matches_per_player - len(ids)),
+                        start=len(ids),
+                        start_time=int(start.timestamp()),
+                        end_time=int(cutoff.timestamp()),
+                    )
+                except httpx.HTTPStatusError as e:
+                    # PUUID 是按 API Key 所属应用加密的：换了别的应用的 Key 后，库里旧的 PUUID
+                    # 会返回 400「Exception decrypting」。跳过这名玩家并从库里删掉，
+                    # 他如果还在天梯上，下次刷新名单时会带着新 Key 下的 PUUID 回来。
+                    # 只认这一种 400：别的 400（比如参数写错）要报出来，不能把整份名单删光
+                    if e.response.status_code != 400 or "decrypt" not in e.response.text.lower():
+                        raise
+                    return puuid, ids, None
                 ids += page
                 if len(page) < PAGE_SIZE:  # 最后一页不满，说明区间已经拉完
                     complete = True
@@ -162,6 +174,10 @@ async def discover_matches(
     tasks = [asyncio.create_task(one(puuid, last)) for puuid, last in players]
     for done, fut in enumerate(asyncio.as_completed(tasks), 1):
         puuid, ids, complete = await fut
+        if complete is None:
+            wh.delete_player(puuid)
+            stale += 1
+            continue
         # 数据库写入都在这一个协程里串行做，避免并发写同一个 DuckDB 连接
         new_total += wh.enqueue_matches(ids, client.region, puuid)
         if complete:
@@ -170,6 +186,10 @@ async def discover_matches(
             log.warning("玩家 %s 区间内对局超过 %d 局，水位线不推进，下次继续", puuid, matches_per_player)
         if done % 50 == 0:
             log.info("已处理 %d/%d 名玩家，新对局 %d", done, len(players), new_total)
+    if stale:
+        log.warning(
+            "%s：%d 名玩家的 PUUID 无法用当前 Key 解密（换过 Key 的应用），已移除", client.platform, stale
+        )
     return new_total
 
 
