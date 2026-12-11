@@ -233,3 +233,11 @@ def test_large_gold_over_time_without_rounds_counts_once():
     lump = effect_value(Effect(kind="gold_over_time", amount=27), None, v)
     assert lump == effect_value(Effect(kind="gold_now", amount=27), None, v)
     assert abs(per_round) > abs(lump)  # 每回合 3 金 × 10 回合 > 一次 27 金
+
+
+def test_xp_over_time_scales_with_rounds():
+    from tft_analysis.augments.ranker import effect_value
+
+    v = EffectValues(per_level=-1.0)
+    once = effect_value(Effect(kind="xp_now", amount=2), None, v)
+    assert effect_value(Effect(kind="xp_over_time", amount=2, rounds=5), None, v) == 5 * once

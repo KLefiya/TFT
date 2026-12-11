@@ -13,6 +13,7 @@ EFFECT_LABELS = {
     "gold_now": "金币",
     "gold_over_time": "持续金币",
     "xp_now": "经验",
+    "xp_over_time": "持续经验",
     "free_rerolls": "免费刷新",
     "unit_grant": "送弈子",
     "combat_stat": "战斗属性",

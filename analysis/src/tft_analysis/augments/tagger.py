@@ -40,16 +40,28 @@ RETRY_STATUS = {429, 500, 502, 503, 504}
 SYSTEM_PROMPT = """你是云顶之弈（TFT）的规则分析助手。你会收到一批海克斯（augment）的 API 名和英文描述，
 请把每个海克斯的效果拆成结构化标签，供统计模型定价。
 
+游戏常识（用来判断效果属于哪一类、数量怎么折算）：
+- 每回合基础收入 5 金；每存 10 金多 1 金利息，最多 +5；连胜或连败额外 +1~3 金。
+- 4 金买 4 经验；升级所需经验越来越多（6→7 约 36，7→8 约 48，8→9 约 76）。等级越高商店越容易出高费卡。
+- 刷新商店 2 金一次。弈子费用 1~5 金，3 张同星合成更高一星。
+- 散件两两合成一件成装；纹章能让弈子多一个羁绊；神器、光明装备比普通成装更强。
+- 一局约 30~40 回合，海克斯在 2-1、3-2、4-2 三次选择；越早拿到的持续效果收益越多。
+
 规则：
 - 只描述海克斯本身写明的效果，不评价强弱，不猜测隐藏数值。
 - 能归入 trait_bonus / completed_item / item_component / special_item / gold_now / gold_over_time /
-  xp_now / free_rerolls / unit_grant 的就归入这些类别；纯战斗属性归 combat_stat；其余归 other。
+  xp_now / xp_over_time / free_rerolls / unit_grant 的就归入这些类别；
+  纯战斗属性归 combat_stat；其余归 other。
+  「刷新商店」「重随商店」一类的效果是 free_rerolls；
+  送纹章是 trait_bonus（target 填羁绊）；送弈子是 unit_grant。
 - 一个海克斯可以有多个效果。随机给的东西按期望数量填写。
-- gold_over_time 只用于每回合重复获得的金币，amount 填每回合的数量；
-  一次性的金币（哪怕延后或有触发条件）用 gold_now。
-- 负面效果（比如不再获得利息）也要写出来，归入最接近的类别，amount 填负数；
-  归不进去的写 other 并在 note 里说明。
+- gold_over_time / xp_over_time 只用于每回合重复获得的金币或经验，amount 填每回合的数量，
+  知道持续多少回合就填 rounds；
+  一次性的（哪怕延后或有触发条件）用 gold_now / xp_now。
+- 负面效果也要写出来，amount 填负数。例如「不再获得利息」= gold_over_time −3（中期平均利息约 3 金），
+  「立刻失去 20 生命」写 other 并在 note 里说明。
 - trait_bonus 的 target 必须用羁绊 API 名（对照表随请求给出）；对照表里找不到的就照抄描述里的名字。
+- unit_grant 的 target 必须填费用（"1"~"5"）。送指定弈子时按弈子费用表查；送 2 星弈子按 3 个 1 星计数量。
 - 效果复杂或者有条件触发时，降低 confidence。"""
 
 
@@ -167,15 +179,20 @@ def tag_augments(
     client: Any | None = None,
     traits: list[dict] | None = None,
     backend: Callable[[str], AugmentTagBatch | None] | None = None,
+    units: list[dict] | None = None,
 ) -> dict[str, AugmentTags]:
     """给 catalog 里还没有标签的海克斯打标签，返回全部标签（含缓存）。
 
     backend：一个「prompt -> AugmentTagBatch 或 None」的函数（claude_backend / gemini_backend）。
     不传则用 Claude；client 是给 Claude 后端注入的客户端（测试时用假的）。
     traits：静态数据里的羁绊列表（api_name、name），用来把显示名换成 API 名。
+    units：静态数据里的弈子列表（name、cost），让模型给「送指定弈子」填费用。
     """
     traits = traits or []
     trait_table = "\n".join(f"- {t['api_name']} = {t.get('name') or ''}" for t in traits)
+    unit_table = ", ".join(
+        sorted(f"{u['name']}={u['cost']}" for u in units or [] if u.get("name") and u.get("cost"))
+    )
     tags = load_tags(cache_path)
     todo = [a for a in catalog if a["api_name"] not in tags and a.get("desc")]
     if not todo:
@@ -185,7 +202,8 @@ def tag_augments(
     for batch in _batches(todo, BATCH_SIZE):
         listing = "\n".join(f"- {a['api_name']}（{a.get('name') or ''}）：{a['desc']}" for a in batch)
         parsed = call(
-            f"羁绊对照表（API 名 = 显示名）：\n{trait_table or '（无）'}\n\n请为以下海克斯打标签：\n{listing}"
+            f"羁绊对照表（API 名 = 显示名）：\n{trait_table or '（无）'}\n\n"
+            f"弈子费用表：{unit_table or '（无）'}\n\n请为以下海克斯打标签：\n{listing}"
         )
         if parsed is None:
             continue  # 下次运行重试
