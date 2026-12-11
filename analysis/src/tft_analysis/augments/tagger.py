@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -33,6 +34,8 @@ MODEL = "claude-opus-5-5"
 GEMINI_MODEL = "gemini-flash-latest"  # 别名，始终指向当前的 Flash；具体版本号会下线
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 BATCH_SIZE = 20
+RETRIES = 5
+RETRY_STATUS = {429, 500, 502, 503, 504}
 
 SYSTEM_PROMPT = """你是云顶之弈（TFT）的规则分析助手。你会收到一批海克斯（augment）的 API 名和英文描述，
 请把每个海克斯的效果拆成结构化标签，供统计模型定价。
@@ -106,7 +109,11 @@ def claude_backend(client: Any | None = None) -> Callable[[str], AugmentTagBatch
 
 
 def gemini_backend(
-    api_key: str, model: str = GEMINI_MODEL, transport: httpx.BaseTransport | None = None
+    api_key: str,
+    model: str = GEMINI_MODEL,
+    transport: httpx.BaseTransport | None = None,
+    backoff: float = 5.0,
+    sleep: Callable[[float], None] = time.sleep,
 ) -> Callable[[str], AugmentTagBatch | None]:
     """Gemini 的 REST 接口：用 responseJsonSchema 要求按 AugmentTagBatch 的 JSON Schema 输出。
     直接用 httpx 调，不引入 Google 的 SDK（项目里已经有 httpx）。
@@ -114,18 +121,27 @@ def gemini_backend(
     http = httpx.Client(timeout=300, transport=transport)
 
     def call(prompt: str) -> AugmentTagBatch | None:
-        r = http.post(
-            GEMINI_URL.format(model=model),
-            headers={"x-goog-api-key": api_key},
-            json={
-                "systemInstruction": {"parts": [{"text": SYSTEM_PROMPT}]},
-                "contents": [{"role": "user", "parts": [{"text": prompt}]}],
-                "generationConfig": {
-                    "responseMimeType": "application/json",
-                    "responseJsonSchema": AugmentTagBatch.model_json_schema(),
-                },
+        body = {
+            "systemInstruction": {"parts": [{"text": SYSTEM_PROMPT}]},
+            "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+            "generationConfig": {
+                "responseMimeType": "application/json",
+                "responseJsonSchema": AugmentTagBatch.model_json_schema(),
             },
-        )
+        }
+        # 免费额度下 503（模型繁忙）和 429（限流）很常见：等一会儿重试；
+        # 重试完还不行就跳过这一批（下次运行会补上），不让一批的失败中断整个运行
+        for attempt in range(RETRIES + 1):
+            r = http.post(GEMINI_URL.format(model=model), headers={"x-goog-api-key": api_key}, json=body)
+            if r.status_code not in RETRY_STATUS:
+                break
+            if attempt < RETRIES:
+                wait = backoff * 2**attempt
+                log.info("Gemini 返回 %d，%.0f 秒后重试（%d/%d）", r.status_code, wait, attempt + 1, RETRIES)
+                sleep(wait)
+        if r.status_code in RETRY_STATUS:
+            log.warning("Gemini 一直返回 %d，这一批先跳过，下次运行重试", r.status_code)
+            return None
         r.raise_for_status()
         cand = (r.json().get("candidates") or [{}])[0]
         if cand.get("finishReason") != "STOP":

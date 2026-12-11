@@ -324,6 +324,22 @@ def static(out_dir: Path = typer.Option(Path("../data/static")), locale: str = "
     s.knowledge_dir.mkdir(parents=True, exist_ok=True)
     (s.knowledge_dir / "item_recipes.json").write_text(json.dumps(recipes, indent=1), encoding="utf-8")
     typer.echo(f"{path}（合成表 {len(recipes)} 件）")
+    static_set = json.loads(path.read_text(encoding="utf-8")).get("set_number")
+    if s.db_path.exists():
+        import duckdb
+
+        from .analytics.comps import latest_set
+
+        try:
+            match_set = latest_set(Warehouse(s.db_path))
+        except duckdb.IOException:  # 采集任务正在写库（DuckDB 单写者），这次就不比对了
+            match_set = None
+        if match_set and static_set != match_set:
+            typer.secho(
+                f"⚠️ 静态数据是第 {static_set} 赛季，对局数据是第 {match_set} 赛季：弈子 ID 对不上，"
+                "海克斯标签和合成表要等 CommunityDragon 更新后再生成",
+                fg="yellow",
+            )
 
 
 @app.command()
