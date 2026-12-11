@@ -52,3 +52,36 @@ def test_rate_limits_env_format(monkeypatch):
 
     monkeypatch.setenv("TFT_RATE_LIMITS", "20:1,100:120")
     assert Settings(_env_file=None).rate_limits == [(20, 1.0), (100, 120.0)]
+
+
+def test_ddragon_normalize_and_set_guess():
+    from tft_analysis.static_data import ddragon
+
+    raw = {
+        "champion": {
+            "data": {
+                "DA_19_Ahri": {"id": "DA_19_Ahri", "name": "Ahri", "cost": 4},
+                "DA_Alistar19": {"id": "DA_Alistar19", "name": "Alistar", "cost": 4},
+                "DA_BaronNashor19": {"id": "DA_BaronNashor19", "name": "Baron", "cost": 7},
+            }
+        },
+        "trait": {"data": {"DA_Arcanist19": {"id": "DA_Arcanist19", "name": "Arcanist"}}},
+        "augments": {
+            "data": {
+                "DA_AdvancedLoan": {
+                    "id": "DA_AdvancedLoan",
+                    "name": "Advanced Loan",
+                    "description": "Gain 24 Gold.",
+                },
+                "DA_Empty": {"id": "DA_Empty", "name": "Empty", "description": ""},
+            }
+        },
+        "item": {"data": {"DA_Bloodthirster": {"id": "DA_Bloodthirster", "name": "Bloodthirster"}}},
+    }
+    d = ddragon.normalize(raw)
+    assert d["set_number"] == 19
+    assert [c["api_name"] for c in d["champions"]] == ["DA_19_Ahri", "DA_Alistar19"]  # 7 费特殊单位排除
+    assert d["augments"] == [
+        {"api_name": "DA_AdvancedLoan", "name": "Advanced Loan", "desc": "Gain 24 Gold."}
+    ]
+    assert d["traits"][0]["api_name"] == "DA_Arcanist19"
