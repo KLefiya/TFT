@@ -12,6 +12,7 @@ data/knowledge/ 下的文件：
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -20,6 +21,7 @@ from ..augments.tagger import load_tags
 from ..augments.valuation import EffectValues, estimate_values
 from ..ranking.learned import LearnedRanker, train_learned_ranker
 from ..ranking.pool import ShopRules
+from ..static_data.reference import locked_unit_keys
 from ..storage.db import Warehouse
 from .comps import (
     RARITY_TO_COST,
@@ -95,13 +97,26 @@ class Knowledge:
 
 
 def units_per_cost(wh: Warehouse, set_number: int | None = None) -> dict[int, int]:
-    """从对局数据里数出每个费用有多少种卡（静态数据缺失时也能用）。只数指定赛季（默认最新）。"""
+    """每个费用的商店里有多少种卡：从对局数据里数（静态数据缺失时也能用），再减掉需要解锁的弈子。
+
+    对局里出现过的弈子包括别人解锁出来的，但没解锁时它们不在卡池里，算进去会把命中概率估低。
+    只数指定赛季（默认最新）。"""
+    set_number = set_number or latest_set(wh)
     rows = wh.con.execute(
-        "SELECT u.rarity, count(DISTINCT u.character_id) FROM units u JOIN matches m USING (match_id) "
-        "WHERE u.rarity IS NOT NULL AND m.tft_set_number = ? GROUP BY u.rarity",
-        [set_number or latest_set(wh)],
+        "SELECT DISTINCT u.rarity, u.character_id FROM units u JOIN matches m USING (match_id) "
+        "WHERE u.rarity IS NOT NULL AND m.tft_set_number = ?",
+        [set_number],
     ).fetchall()
-    return {RARITY_TO_COST[r]: n for r, n in rows if r in RARITY_TO_COST}
+    # 只排除对局里真的出现过的解锁弈子：按名字（只留字母）是否是 ID 的子串来认，比如 jinx ⊂ dajinx
+    locked = locked_unit_keys(set_number)
+    counts: dict[int, int] = {}
+    for rarity, cid in rows:
+        if rarity not in RARITY_TO_COST:
+            continue
+        key = re.sub(r"[^a-z]", "", cid.lower())
+        if not any(name in key for name in locked):
+            counts[RARITY_TO_COST[rarity]] = counts.get(RARITY_TO_COST[rarity], 0) + 1
+    return counts
 
 
 def build_knowledge(

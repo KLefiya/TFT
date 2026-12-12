@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import csv
+import re
 from pathlib import Path
 
 REF_DIR = Path(__file__).parent / "reference"
@@ -80,3 +81,8 @@ def augment_details(static: dict) -> dict[str, str]:
         if api and r.get("detail"):
             out[api] = r["detail"]
     return out
+
+
+def locked_unit_keys(set_number: int | None) -> list[str]:
+    """需要解锁的弈子名，归一化成只剩小写字母（用来和 DA_Jinx19 这种 ID 做子串匹配）。没有参考表时返回空。"""
+    return [re.sub(r"[^a-z]", "", r["name"].lower()) for r in _rows(f"set{set_number}_locked_units.csv")]
