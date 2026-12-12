@@ -31,8 +31,18 @@ def test_clustering_recovers_archetypes(tmp_path):
 def test_units_per_cost_from_data():
     upc = units_per_cost(make_warehouse(20, set_number=99))  # 没有解锁参考表的赛季：原样计数
     assert upc[1] >= 6 and upc[5] == 3  # 三套阵容各有一张 5 费卡
-    locked = units_per_cost(make_warehouse(20))  # Set 19：减掉需要解锁的弈子（1 费 1 个）
-    assert locked[1] == upc[1] - 1 and locked[5] >= 1
+    # Set 19：只排除对局里出现过的解锁弈子；合成数据里没有，所以计数不变
+    assert units_per_cost(make_warehouse(20)) == upc
+
+
+def test_locked_units_excluded_by_name():
+    from synthetic import make_warehouse as mk
+
+    wh = mk(5)
+    first = "(SELECT min(character_id) FROM units WHERE rarity = 0)"
+    wh.con.execute(f"UPDATE units SET character_id = 'DA_Kobuko19' WHERE character_id = {first}")
+    before = units_per_cost(mk(5, set_number=99))
+    assert units_per_cost(wh)[1] == before[1] - 1
 
 
 def test_reachability_math():

@@ -28,3 +28,10 @@ def test_free_rolls_and_kept_gold():
     assert with_free.p_all > plain.p_all
     keep = simulate_rolldown(RULES, 8, 60, t, keep_gold=50, n=500)
     assert keep.gold_left >= 50
+
+
+def test_shop_draws_without_replacement():
+    # 两种 4 费卡各 10 张，目标卡只剩 1 张：五个 4 费格子里出现它的概率是 5/11
+    rules = ShopRules(units_per_cost={4: 2}, odds={10: (0, 0, 0, 1.0, 0)}, refresh_cost=100)
+    r = simulate_rolldown(rules, 10, 4, [Target("A", 4, 1, taken=9)], free_rolls=1, n=20000)
+    assert abs(r.p_all - 5 / 11) < 0.02

@@ -8,7 +8,8 @@ pool.py 的公式是近似：假设每次刷新概率不变、不考虑买走后
 - 免费刷新（海克斯给的）先用。
 
 商店规则（Set 19）：每次刷新 5 格，每格按等级概率抽费用，再按该费用剩余张数抽一张；
-没买的卡刷新时回到卡池，所以只有买走的会减少。规则数值来自 ShopRules（pool.py）。
+同一个商店里抽过的卡暂时离开卡池，没买的刷新时回去，
+所以只有买走的会永久减少。规则数值来自 ShopRules（pool.py）。
 
 模拟本身不知道战斗强弱，它只回答概率问题；「搜到以后名次好多少」交给阵容模型。
 """
@@ -100,22 +101,29 @@ def _one_rolldown(
         else:
             break
         rolls += 1
+        # 同一个商店里抽过的卡暂时不在卡池里（没买的刷新时才回去）
+        shown: dict[str, int] = {}
+        shown_others: dict[int, int] = {}
         for _slot in range(rules.slots):
             cost = rng.choices(range(1, 6), weights=odds)[0]
             ts = by_cost.get(cost)
             if not ts:
                 continue
-            weights = [left[t.key] for t in ts]
-            total = sum(weights) + others[cost]
-            if total <= 0:
+            weights = [left[t.key] - shown.get(t.key, 0) for t in ts]
+            rest = others[cost] - shown_others.get(cost, 0)
+            r = rng.random() * (sum(weights) + rest)
+            if sum(weights) + rest <= 0:
                 continue
-            r = rng.random() * total
             for t, w in zip(ts, weights, strict=True):
                 if r < w:
                     if need[t.key] > 0 and g - cost >= keep_gold:
                         g -= cost
                         need[t.key] -= 1
-                        left[t.key] -= 1
+                        left[t.key] -= 1  # 买走了，永久离开卡池
+                    else:
+                        shown[t.key] = shown.get(t.key, 0) + 1
                     break
                 r -= w
+            else:
+                shown_others[cost] = shown_others.get(cost, 0) + 1
     return need, g, rolls

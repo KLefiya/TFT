@@ -12,6 +12,7 @@ data/knowledge/ 下的文件：
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -20,7 +21,7 @@ from ..augments.tagger import load_tags
 from ..augments.valuation import EffectValues, estimate_values
 from ..ranking.learned import LearnedRanker, train_learned_ranker
 from ..ranking.pool import ShopRules
-from ..static_data.reference import locked_per_cost
+from ..static_data.reference import locked_unit_keys
 from ..storage.db import Warehouse
 from .comps import (
     RARITY_TO_COST,
@@ -102,13 +103,20 @@ def units_per_cost(wh: Warehouse, set_number: int | None = None) -> dict[int, in
     只数指定赛季（默认最新）。"""
     set_number = set_number or latest_set(wh)
     rows = wh.con.execute(
-        "SELECT u.rarity, count(DISTINCT u.character_id) FROM units u JOIN matches m USING (match_id) "
-        "WHERE u.rarity IS NOT NULL AND m.tft_set_number = ? GROUP BY u.rarity",
+        "SELECT DISTINCT u.rarity, u.character_id FROM units u JOIN matches m USING (match_id) "
+        "WHERE u.rarity IS NOT NULL AND m.tft_set_number = ?",
         [set_number],
     ).fetchall()
-    locked = locked_per_cost(set_number)
-    counts = {RARITY_TO_COST[r]: n for r, n in rows if r in RARITY_TO_COST}
-    return {c: max(1, n - locked.get(c, 0)) if locked else n for c, n in counts.items()}
+    # 只排除对局里真的出现过的解锁弈子：按名字（只留字母）是否是 ID 的子串来认，比如 jinx ⊂ dajinx
+    locked = locked_unit_keys(set_number)
+    counts: dict[int, int] = {}
+    for rarity, cid in rows:
+        if rarity not in RARITY_TO_COST:
+            continue
+        key = re.sub(r"[^a-z]", "", cid.lower())
+        if not any(name in key for name in locked):
+            counts[RARITY_TO_COST[rarity]] = counts.get(RARITY_TO_COST[rarity], 0) + 1
+    return counts
 
 
 def build_knowledge(
