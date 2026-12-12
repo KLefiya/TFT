@@ -32,6 +32,7 @@ REROLL_GOLD = 2
 COMPONENT_ITEM_RATIO = 0.5  # 一个散件约等于半件成装
 SPECIAL_ITEM_RATIO = 1.5  # 神器 / 光明装备按 1.5 件成装计（假设，可在覆盖表里修正）
 DEFAULT_REMAINING_ROUNDS = 10
+DELAY_HALF_LIFE = 6.0  # 延后奖励每等 6 回合价值减半（假设，check-augments --half-life 可以对照榜单试别的值）
 UNITS_PER_TRAIT_TIER = 2  # 多数羁绊每 2 个单位升一档，所以 +1 羁绊单位约等于半档  # 持续收益默认按 10 回合计
 SHRINK_K = 100
 # 基础散件的 API 名多个赛季都没变过，直接写死
@@ -66,6 +67,7 @@ class EffectValues:
     gold_global: float | None = None
     gold_by_comp: dict[int, float] = field(default_factory=dict)
     gold_detail: dict[int, dict] = field(default_factory=dict)
+    delay_half_life: float = DELAY_HALF_LIFE
 
     @property
     def per_gold(self) -> float:
@@ -105,6 +107,7 @@ class EffectValues:
             gold_global=d.get("gold_global"),
             gold_by_comp={int(k): v for k, v in d.get("gold_by_comp", {}).items()},
             gold_detail={int(k): v for k, v in d.get("gold_detail", {}).items()},
+            delay_half_life=d.get("delay_half_life", DELAY_HALF_LIFE),
         )
 
 
