@@ -47,6 +47,15 @@ def load_strength_table(catalog: list[dict], set_number: int) -> dict[str, dict[
     return dict(out)
 
 
+def consensus_of(table: dict[str, dict[str, float]]) -> dict[str, float]:
+    """至少两个来源都评过的海克斯，取平均档位。"""
+    pooled: dict[str, list[float]] = defaultdict(list)
+    for scores in table.values():
+        for api, s in scores.items():
+            pooled[api].append(s)
+    return {api: mean(v) for api, v in pooled.items() if len(v) >= 2}
+
+
 def set_number_of(catalog: list[dict]) -> int | None:
     """海克斯目录属于第几赛季：先看 tag-augments 写进去的 set 字段，再看 TFT19_ 这种 ID 前缀；
     Data Dragon 的 ID 是 DA_ 开头、看不出赛季，旧目录也没有 set 字段，这时用有强度参考表的最新赛季
@@ -75,15 +84,15 @@ def check_augments(
 ) -> dict:
     names = {a["api_name"]: a.get("name") or a["api_name"] for a in catalog}
     rarity = {a["api_name"]: a.get("tier") or augment_tier(a["api_name"]) for a in catalog}
+    # 自动补值的海克斯分数来自榜单本身，拿来算相关性等于拿答案对答案，所以排除
+    auto = {k for k, v in (overrides or {}).items() if v.get("auto")}
     ours = {
-        api: score_augment(tags[api], [], values, overrides).delta_placement for api in names if api in tags
+        api: score_augment(tags[api], [], values, overrides).delta_placement
+        for api in names
+        if api in tags and api not in auto
     }
 
-    pooled: dict[str, list[float]] = defaultdict(list)
-    for scores in table.values():
-        for api, s in scores.items():
-            pooled[api].append(s)
-    consensus = {api: mean(v) for api, v in pooled.items() if len(v) >= 2}
+    consensus = consensus_of(table)
     refs = {**table, "consensus": consensus}
 
     def compare(ref: dict[str, float]) -> dict:
@@ -134,6 +143,7 @@ def check_augments(
         "augments": len(names),
         "tagged": len(ours),
         "zero_score": zero,
+        "auto_filled": len(auto),
         "vs_source": {name: compare(ref) for name, ref in refs.items()},
         "between_sources": between,
         "disagreements": disagreements,

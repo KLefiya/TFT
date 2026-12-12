@@ -293,6 +293,8 @@ def _print_augment_check(r: dict) -> None:
         return f"{x['spearman'] if x['spearman'] is not None else '—'}（{x['n']} 个）"
 
     typer.echo(f"海克斯 {r['augments']} 个，有标签 {r['tagged']} 个，其中全局分为 0 的 {r['zero_score']} 个")
+    if r.get("auto_filled"):
+        typer.echo(f"按榜单补值的 {r['auto_filled']} 个不参与下面的相关性（分数来自榜单本身）")
     typer.echo("榜单之间的 Spearman（天花板）：")
     for pair, x in r["between_sources"].items():
         typer.echo(f"  {pair:<24} {fmt(x)}")
@@ -378,6 +380,32 @@ def price_gold_cmd(
         )
     typer.echo(f"每金币价值：旧（等级回归）{old:+.4f} → 新 {v.per_gold:+.4f}  ({len(boards)} 盘)")
     k.save(s.knowledge_dir)
+
+
+@app.command("fill-overrides")
+def fill_overrides_cmd() -> None:
+    """给定不了价的海克斯（纯战斗属性 / 规则改变）按公开榜单同档补值，写进 augment_overrides.json。
+
+    只替换自动生成的行，手写的覆盖保留。几秒，不联网。"""
+    from .analytics.augment_check import consensus_of, load_strength_table, set_number_of
+    from .analytics.knowledge import Knowledge
+    from .augments.overrides import fill_overrides
+
+    s = Settings()
+    k = Knowledge.load(s.knowledge_dir)
+    n = set_number_of(k.augment_catalog)
+    if not (n and k.augment_tags and k.effect_values):
+        typer.echo("知识库里缺海克斯目录 / 标签 / 效果估值")
+        raise typer.Exit(1)
+    consensus = consensus_of(load_strength_table(k.augment_catalog, n))
+    out = fill_overrides(k.augment_tags, k.effect_values, k.augment_catalog, consensus, k.augment_overrides)
+    auto = {a: v for a, v in out.items() if v.get("auto")}
+    for v in sorted(auto.values(), key=lambda v: v["delta"]):
+        typer.echo(f"  {v['name'] or '?':<28} {v['delta']:+.3f}  {v['reason']}")
+    typer.echo(f"自动补值 {len(auto)} 个，手写 {len(out) - len(auto)} 个")
+    (s.knowledge_dir / "augment_overrides.json").write_text(
+        json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8"
+    )
 
 
 @app.command()

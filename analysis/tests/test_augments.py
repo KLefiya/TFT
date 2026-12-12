@@ -271,3 +271,28 @@ def test_tagger_retries_failed_batches_in_later_rounds(tmp_path):
 
     tags = tag_augments(catalog, tmp_path / "t.json", backend=backend)
     assert set(tags) == {"A", "B"}
+
+
+def test_fill_overrides_borrows_same_tier_median_and_keeps_manual_rows():
+    from tft_analysis.analytics.augment_check import check_augments
+    from tft_analysis.augments.overrides import fill_overrides
+
+    v = EffectValues(per_level=-3.6)  # 1 金 = −0.1 名
+    tags = {
+        f"G{i}": AugmentTags(api_name=f"G{i}", effects=[Effect(kind="gold_now", amount=i)], confidence=1)
+        for i in (2, 4, 6)
+    }
+    tags["Glass"] = AugmentTags(
+        api_name="Glass", effects=[Effect(kind="combat_stat", amount=1)], confidence=1
+    )
+    tags["Ticket"] = AugmentTags(api_name="Ticket", effects=[Effect(kind="other", amount=1)], confidence=1)
+    catalog = [{"api_name": k, "name": k, "tier": 2} for k in tags]
+    consensus = {"G2": 2.0, "G4": 2.2, "G6": 1.8, "Glass": 2.1, "Ticket": 5.0}
+    manual = {"Ticket": {"delta": 0.5, "reason": "手写"}}
+    out = fill_overrides(tags, v, catalog, consensus, manual)
+    assert out["Glass"]["auto"] and abs(out["Glass"]["delta"] - (-0.4)) < 1e-9
+    assert out["Ticket"] == manual["Ticket"]
+    assert "G2" not in out
+    table = {"a": consensus, "b": consensus}
+    r = check_augments(tags, v, catalog, table, out)
+    assert r["auto_filled"] == 1 and r["vs_source"]["consensus"]["n"] == 4
