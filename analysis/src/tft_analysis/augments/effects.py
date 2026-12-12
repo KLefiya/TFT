@@ -36,6 +36,10 @@ class Effect(BaseModel):
     rounds: int | None = Field(
         default=None, description="gold_over_time / xp_over_time 持续的回合数，未知则为空"
     )
+    delay_rounds: int | None = Field(
+        default=None,
+        description="拿到海克斯后要再过几个回合效果才到手（比如几回合后孵化、到某等级才给）；立刻生效为空",
+    )
     note: str = Field(default="", description="一句话说明，便于人工核对")
 
 

@@ -245,6 +245,16 @@ def test_xp_over_time_scales_with_rounds():
     assert effect_value(Effect(kind="xp_over_time", amount=2, rounds=5), None, v) == 5 * once
 
 
+def test_delayed_reward_is_discounted_by_half_life():
+    from tft_analysis.augments.ranker import effect_value
+
+    v = EffectValues(per_level=-1.0, delay_half_life=6)
+    now = effect_value(Effect(kind="gold_now", amount=40), None, v)
+    later = effect_value(Effect(kind="gold_now", amount=40, delay_rounds=12), None, v)
+    assert abs(later - now / 4) < 1e-12
+    assert EffectValues.from_dict(v.to_dict()).delay_half_life == 6
+
+
 def test_tagger_retries_failed_batches_in_later_rounds(tmp_path):
     import httpx
 

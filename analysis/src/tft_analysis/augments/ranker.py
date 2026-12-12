@@ -34,7 +34,22 @@ MAX_GOLD_PER_ROUND = 5
 UNMODELED = {"combat_stat", "other"}
 
 
+def delay_discount(delay_rounds: int | None, half_life: float) -> float:
+    """延后到手的奖励打折：每等 half_life 个回合价值减半。
+
+    理由：等待期间海克斯不提供任何战力，要多掉血、可能连败甚至被淘汰；而别的海克斯现在就生效。
+    半衰期是假设（默认见 EffectValues.delay_half_life），
+    用 `tft check-augments --half-life` 对照公开榜单检验。"""
+    if not delay_rounds or delay_rounds <= 0:
+        return 1.0
+    return 0.5 ** (delay_rounds / half_life)
+
+
 def effect_value(e: Effect, comp_id: int | None, v: EffectValues) -> float:
+    return _base_value(e, comp_id, v) * delay_discount(e.delay_rounds, v.delay_half_life)
+
+
+def _base_value(e: Effect, comp_id: int | None, v: EffectValues) -> float:
     match e.kind:
         case "trait_bonus":
             return v.trait_value(e.target or "", comp_id) * e.amount / UNITS_PER_TRAIT_TIER
@@ -97,7 +112,10 @@ def score_augment(
     for e in tags.effects:
         val = sum(w * effect_value(e, cid, values) for cid, w in weights)
         total += val
-        breakdown.append({"kind": e.kind, "target": e.target, "amount": e.amount, "value": round(val, 3)})
+        item = {"kind": e.kind, "target": e.target, "amount": e.amount, "value": round(val, 3)}
+        if e.delay_rounds:
+            item["delay_rounds"] = e.delay_rounds
+        breakdown.append(item)
     ov = (overrides or {}).get(tags.api_name)
     if ov:
         total += ov.get("delta", 0.0)

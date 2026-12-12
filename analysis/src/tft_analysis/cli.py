@@ -310,14 +310,21 @@ def _print_augment_check(r: dict) -> None:
 
 
 @app.command("check-augments")
-def check_augments_cmd(out_dir: Path = typer.Option(Path("../data/eval"))) -> None:
+def check_augments_cmd(
+    out_dir: Path = typer.Option(Path("../data/eval")),
+    half_life: float | None = typer.Option(None, help="临时换一个延后奖励半衰期（回合）试试，不写回知识库"),
+) -> None:
     """海克斯排序 vs 公开强度榜（只读知识库，不碰对局数据，几秒跑完）。"""
     from datetime import UTC, datetime
 
     from .analytics.knowledge import Knowledge
 
     s = Settings()
-    r = _augment_check(Knowledge.load(s.knowledge_dir))
+    k = Knowledge.load(s.knowledge_dir)
+    if half_life is not None and k.effect_values:
+        k.effect_values.delay_half_life = half_life
+        typer.echo(f"延后奖励半衰期：{half_life} 回合")
+    r = _augment_check(k)
     if r is None:
         typer.echo("知识库里缺海克斯目录 / 标签 / 效果估值，或者没有这个赛季的强度参考表")
         raise typer.Exit(1)
@@ -443,6 +450,9 @@ def tag_augments_cmd(
     retag_detailed: bool = typer.Option(
         False, help="只重打参考表里有具体效果说明的海克斯（随机类），其余标签保留"
     ),
+    retag_match: str | None = typer.Option(
+        None, help="只重打描述匹配这个正则（不分大小写）的海克斯，比如延后奖励：'turns?|rounds?|level 9'"
+    ),
 ) -> None:
     """用 LLM 给海克斯打效果标签（默认只处理还没标签的）。
     .env 里有 TFT_GEMINI_API_KEY 时用 Gemini，否则用 Claude（ant auth login 或 ANTHROPIC_API_KEY）。"""
@@ -476,12 +486,6 @@ def tag_augments_cmd(
         typer.echo(
             f"MetaTFT 补充说明：{sum(a['api_name'] in notes for a in catalog)}/{len(catalog)} 个海克斯"
         )
-    if (retag or retag_detailed) and tags_path.exists():
-        old = load_tags(tags_path)
-        tags_path.replace(s.knowledge_dir / "augment_tags.prev.json")
-        if retag_detailed:
-            save_tags({k: v for k, v in old.items() if k not in details}, tags_path)
-    typer.echo(f"其中 {len(details)} 个海克斯带上了社区整理的具体效果")
 
     def full_desc(a: dict) -> str:
         desc = a.get("desc") or ""
@@ -492,6 +496,19 @@ def tag_augments_cmd(
         return desc
 
     to_tag = [{**a, "desc": full_desc(a)} for a in catalog]
+    if (retag or retag_detailed or retag_match) and tags_path.exists():
+        old = load_tags(tags_path)
+        tags_path.replace(s.knowledge_dir / "augment_tags.prev.json")
+        if retag_detailed:
+            save_tags({k: v for k, v in old.items() if k not in details}, tags_path)
+        elif retag_match:
+            import re
+
+            pat = re.compile(retag_match, re.IGNORECASE)
+            hit = {a["api_name"] for a in to_tag if pat.search(a["desc"])}
+            typer.echo(f"描述匹配 {retag_match!r} 的海克斯 {len(hit)} 个，重打这些")
+            save_tags({k: v for k, v in old.items() if k not in hit}, tags_path)
+    typer.echo(f"其中 {len(details)} 个海克斯带上了社区整理的具体效果")
     tags = tag_augments(
         to_tag, tags_path, traits=data.get("traits", []), backend=backend, units=data.get("champions", [])
     )
