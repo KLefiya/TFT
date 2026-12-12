@@ -496,15 +496,17 @@ def tag_augments_cmd(
         return desc
 
     to_tag = [{**a, "desc": full_desc(a)} for a in catalog]
+    pat = None
+    if retag_match:
+        import re
+
+        pat = re.compile(retag_match, re.IGNORECASE)  # 先编译：正则写错时在动标签文件之前就报错
     if (retag or retag_detailed or retag_match) and tags_path.exists():
         old = load_tags(tags_path)
         tags_path.replace(s.knowledge_dir / "augment_tags.prev.json")
         if retag_detailed:
             save_tags({k: v for k, v in old.items() if k not in details}, tags_path)
-        elif retag_match:
-            import re
-
-            pat = re.compile(retag_match, re.IGNORECASE)
+        elif pat:
             hit = {a["api_name"] for a in to_tag if pat.search(a["desc"])}
             typer.echo(f"描述匹配 {retag_match!r} 的海克斯 {len(hit)} 个，重打这些")
             save_tags({k: v for k, v in old.items() if k not in hit}, tags_path)
