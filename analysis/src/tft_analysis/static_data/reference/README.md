@@ -17,3 +17,6 @@ Data Dragon（Set 19 的官方静态数据）缺两样东西：海克斯的品�
 - `set19_augment_details.csv`（列 name,detail,sources）：官方描述只写「随机奖励」的海克斯的具体奖励表（掷骰子、金蛋、盲盒包等），
   2026-12-11 从 seemeta.com/en/tft/set-19/rewards、seemeta 单个海克斯页和 littlebuddybot.com 人工读取。
   `tft tag-augments --retag-detailed` 会把这段拼在官方描述后面，只重打这些海克斯。没有公开数据的（Cheat Code、Expedition 的奖励等）不写。
+- `set19_locked_units.csv`：需要解锁才进卡池的 32 个弈子（费用、解锁条件），2026-12-12 读 senseos.gg/guides/tft/set-19-unlocks；
+  和 MetaTFT 数据文件交叉核对：解锁前每个费用的卡池种类是 14 / 13 / 14 / 13 / 8，两边一致。解锁后进同费用卡池，所有解锁的玩家共用。
+  商店概率（`ranking/pool.py` 的 DEFAULT_SHOP_ODDS）同日核对 esportstales.com 和 tftflow.com。

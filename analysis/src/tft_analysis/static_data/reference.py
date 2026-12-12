@@ -80,3 +80,11 @@ def augment_details(static: dict) -> dict[str, str]:
         if api and r.get("detail"):
             out[api] = r["detail"]
     return out
+
+
+def locked_per_cost(set_number: int | None) -> dict[int, int]:
+    """每个费用有几个需要解锁的弈子（它们默认不在卡池里）。没有参考表时返回空。"""
+    out: dict[int, int] = {}
+    for r in _rows(f"set{set_number}_locked_units.csv"):
+        out[int(r["cost"])] = out.get(int(r["cost"]), 0) + 1
+    return out

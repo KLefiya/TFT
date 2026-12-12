@@ -29,8 +29,10 @@ def test_clustering_recovers_archetypes(tmp_path):
 
 
 def test_units_per_cost_from_data():
-    upc = units_per_cost(make_warehouse(20))
+    upc = units_per_cost(make_warehouse(20, set_number=99))  # 没有解锁参考表的赛季：原样计数
     assert upc[1] >= 6 and upc[5] == 3  # 三套阵容各有一张 5 费卡
+    locked = units_per_cost(make_warehouse(20))  # Set 19：减掉需要解锁的弈子（1 费 1 个）
+    assert locked[1] == upc[1] - 1 and locked[5] >= 1
 
 
 def test_reachability_math():

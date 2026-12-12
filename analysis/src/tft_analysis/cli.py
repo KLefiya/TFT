@@ -355,6 +355,37 @@ def smoke(
     typer.echo("全部通过")
 
 
+@app.command()
+def sim(
+    level: int = typer.Option(8),
+    gold: int = typer.Option(50),
+    target: list[str] = typer.Option(..., help="费用:还要几张[:卡池外几张]，可写多个，如 4:6:2"),
+    free: int = typer.Option(0, help="免费刷新次数"),
+    keep: int = typer.Option(0, help="保留不花的钱"),
+    n: int = typer.Option(5000, help="模拟次数"),
+) -> None:
+    """搜卡模拟：这个等级、这点钱，能搜到的概率是多少（蒙特卡洛，考虑卡池减少）。"""
+    from .ranking.pool import ShopRules
+    from .ranking.rolldown import Target, simulate_rolldown
+
+    s = Settings()
+    pool = s.knowledge_dir / "pool.json"
+    upc = (
+        {int(k): v for k, v in json.loads(pool.read_text(encoding="utf-8"))["units_per_cost"].items()}
+        if pool.exists()
+        else {1: 14, 2: 13, 3: 14, 4: 13, 5: 8}  # Set 19 解锁前的卡池
+    )
+    targets = []
+    for i, spec in enumerate(target):
+        parts = [int(x) for x in spec.split(":")]
+        targets.append(Target(f"#{i + 1}", parts[0], parts[1], parts[2] if len(parts) > 2 else 0))
+    r = simulate_rolldown(ShopRules(units_per_cost=upc), level, gold, targets, free, keep, n)
+    typer.echo(f"{level} 级、{gold} 金（免费刷新 {free}，保留 {keep}）：全部搜齐 {r.p_all:.1%}")
+    for t in targets:
+        typer.echo(f"  {t.key} {t.cost} 费还要 {t.need} 张（卡池外 {t.taken}）：{r.p_each[t.key]:.1%}")
+    typer.echo(f"平均刷新 {r.rolls:.1f} 次，剩 {r.gold_left:.1f} 金")
+
+
 @app.command("tag-augments")
 def tag_augments_cmd(
     static_file: Path = typer.Argument(
