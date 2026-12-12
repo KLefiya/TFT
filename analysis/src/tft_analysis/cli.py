@@ -331,12 +331,16 @@ def check_augments_cmd(out_dir: Path = typer.Option(Path("../data/eval"))) -> No
 @app.command("price-gold")
 def price_gold_cmd(
     min_tier: str | None = typer.Option(None, help="只用这个段位及以上的棋盘；默认全部"),
+    patch: str | None = typer.Option(
+        None, help="建库时用了 --patch 就填同一个；默认和建库一样做新旧版本混合"
+    ),
 ) -> None:
     """只重算金币价值（主 C 升星的名次差 / 搜卡模拟的升星花费），写回知识库的 effect_values.json。
 
     不重新聚类，所以阵容编号和现有知识库一致；对局库可以比建库时小（只影响升星名次差的样本）。"""
     from .analytics.comps import latest_set, load_boards
     from .analytics.knowledge import Knowledge
+    from .analytics.patch_mix import mix_patches
     from .augments.gold_value import gold_values
     from .augments.valuation import assign_comps
 
@@ -348,9 +352,11 @@ def price_gold_cmd(
     wh = Warehouse(s.db_path)
     try:
         tiers = collector.tiers_at_or_above(min_tier) if min_tier else None
-        boards = load_boards(wh, tiers, latest_set(wh))
+        boards = load_boards(wh, tiers, latest_set(wh), patch)
     finally:
         wh.close()
+    if patch is None:  # 和 build_knowledge 一样：最新版本为主，不够时按比例借上个版本
+        boards, _ = mix_patches(boards)
     old = k.effect_values.per_gold
     v = k.effect_values
     labels = assign_comps(boards, k.comps)

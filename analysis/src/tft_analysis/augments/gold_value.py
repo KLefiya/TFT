@@ -23,7 +23,8 @@ from ..analytics.comps import Archetype, Board
 from ..ranking.pool import STAR_COPIES, ShopRules
 from ..ranking.rolldown import Target, simulate_rolldown
 
-BIG_BUDGET = 500  # 模拟时给足钱，看搜齐平均花多少
+BIG_BUDGET = 1500  # 模拟时给足钱，看搜齐平均花多少
+MIN_FINISH = 0.95  # 给足钱也常常搜不齐（比如 7 级追 5 费二星）的阵容不估，否则花费被截断、金币被高估
 REROLL_LEVEL = {1: 5, 2: 6, 3: 7, 4: 8, 5: 9}  # 追三星时一般在几级搜
 MIN_BOARDS = 20  # 升星 / 没升星两组各自至少这么多棋盘
 SIM_N = 1000
@@ -51,11 +52,13 @@ def star_gap(boards: list[Board], carry_id: str, star: int, min_level: int) -> t
     return sum(hit) / len(hit) - sum(miss) / len(miss), len(hit) + len(miss)
 
 
-def upgrade_cost(rules: ShopRules, level: int, cost: int, star: int) -> float:
-    """已经有低一星的卡，搜到升星平均要花多少金币（含买卡）。"""
+def upgrade_cost(rules: ShopRules, level: int, cost: int, star: int) -> float | None:
+    """已经有低一星的卡，搜到升星平均要花多少金币（含买卡）。给足钱也经常搜不齐时返回 None。"""
     own = STAR_COPIES[star - 1]
     target = Target("carry", cost, STAR_COPIES[star] - own, taken=own)
     r = simulate_rolldown(rules, level, BIG_BUDGET, [target], n=SIM_N)
+    if r.p_all < MIN_FINISH:
+        return None
     return BIG_BUDGET - r.gold_left
 
 
@@ -81,6 +84,8 @@ def gold_values(
         delta, n = gap
         roll_level = min(level, REROLL_LEVEL[carry.cost]) if carry.typical_star >= 3 else level
         spend = upgrade_cost(rules, roll_level, carry.cost, carry.typical_star)
+        if spend is None:
+            continue
         values[comp.comp_id] = min(0.0, delta) / spend
         weight[comp.comp_id] = n
         detail[comp.comp_id] = {
