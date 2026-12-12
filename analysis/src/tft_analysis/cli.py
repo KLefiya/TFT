@@ -328,6 +328,45 @@ def check_augments_cmd(out_dir: Path = typer.Option(Path("../data/eval"))) -> No
     typer.echo(f"已保存 {out}")
 
 
+@app.command("price-gold")
+def price_gold_cmd(
+    min_tier: str | None = typer.Option(None, help="只用这个段位及以上的棋盘；默认全部"),
+) -> None:
+    """只重算金币价值（主 C 升星的名次差 / 搜卡模拟的升星花费），写回知识库的 effect_values.json。
+
+    不重新聚类，所以阵容编号和现有知识库一致；对局库可以比建库时小（只影响升星名次差的样本）。"""
+    from .analytics.comps import latest_set, load_boards
+    from .analytics.knowledge import Knowledge
+    from .augments.gold_value import gold_values
+    from .augments.valuation import assign_comps
+
+    s = Settings()
+    k = Knowledge.load(s.knowledge_dir)
+    if not k.effect_values:
+        typer.echo("知识库里没有 effect_values.json，先运行 `tft build-knowledge`")
+        raise typer.Exit(1)
+    wh = Warehouse(s.db_path)
+    try:
+        tiers = collector.tiers_at_or_above(min_tier) if min_tier else None
+        boards = load_boards(wh, tiers, latest_set(wh))
+    finally:
+        wh.close()
+    old = k.effect_values.per_gold
+    v = k.effect_values
+    labels = assign_comps(boards, k.comps)
+    v.gold_global, v.gold_by_comp, v.gold_detail = gold_values(boards, labels, k.comps, k.rules)
+    names = {c.comp_id: c.name for c in k.comps}
+    for cid, d in sorted(v.gold_detail.items()):
+        typer.echo(
+            f"{names.get(cid, cid)[:28]:28} 主C {d['carry']} {d['star']}★ Lv{d['level']}  "
+            f"升星名次差 {d['star_gap']:+.2f}  "
+            f"升星花 {d['upgrade_gold']:.0f} 金（{d['roll_level']} 级搜）  "
+            f"每金币 {v.gold_by_comp[cid]:+.4f}  ({d['boards']} 盘)"
+        )
+    typer.echo(f"每金币价值：旧（等级回归）{old:+.4f} → 新 {v.per_gold:+.4f}  ({len(boards)} 盘)")
+    k.save(s.knowledge_dir)
+
+
 @app.command()
 def smoke(
     write: Path | None = typer.Option(None, help="把演示对局写成事件文件，之后可用 tft send-replay 发给面板"),

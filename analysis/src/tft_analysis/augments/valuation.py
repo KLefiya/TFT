@@ -22,6 +22,8 @@ from collections import defaultdict
 from dataclasses import asdict, dataclass, field
 
 from ..analytics.comps import Archetype, Board
+from ..ranking.pool import ShopRules
+from .gold_value import gold_values
 
 # 经济换算常数（近几个赛季的规则；新赛季要核对）
 GOLD_PER_XP = 1.0  # 4 金买 4 经验
@@ -60,10 +62,21 @@ class EffectValues:
     trait_global: dict[str, float] = field(default_factory=dict)
     trait_by_comp: dict[int, dict[str, float]] = field(default_factory=dict)
     samples: dict[str, int] = field(default_factory=dict)
+    # 搜卡模拟定的金币价值（augments/gold_value.py）；没有时退回等级回归
+    gold_global: float | None = None
+    gold_by_comp: dict[int, float] = field(default_factory=dict)
+    gold_detail: dict[int, dict] = field(default_factory=dict)
 
     @property
     def per_gold(self) -> float:
+        if self.gold_global is not None:
+            return self.gold_global
         return self.per_level / (XP_PER_LEVEL_MIDGAME * GOLD_PER_XP)
+
+    def gold_value(self, comp_id: int | None) -> float:
+        if comp_id is not None and comp_id in self.gold_by_comp:
+            return self.gold_by_comp[comp_id]
+        return self.per_gold
 
     def item_value(self, comp_id: int | None) -> float:
         if comp_id is None:
@@ -89,6 +102,9 @@ class EffectValues:
             trait_global=d["trait_global"],
             trait_by_comp={int(k): v for k, v in d["trait_by_comp"].items()},
             samples=d.get("samples", {}),
+            gold_global=d.get("gold_global"),
+            gold_by_comp={int(k): v for k, v in d.get("gold_by_comp", {}).items()},
+            gold_detail={int(k): v for k, v in d.get("gold_detail", {}).items()},
         )
 
 
@@ -129,7 +145,9 @@ def _shrink(local: float, n: int, prior: float, k: float = SHRINK_K) -> float:
     return (n * local + k * prior) / (n + k)
 
 
-def estimate_values(boards: list[Board], comps: list[Archetype]) -> EffectValues:
+def estimate_values(
+    boards: list[Board], comps: list[Archetype], rules: ShopRules | None = None
+) -> EffectValues:
     labels = assign_comps(boards, comps)
     data = [(lab, b) for lab, b in zip(labels, boards, strict=True) if lab is not None]
     v = EffectValues(samples={"boards": len(boards), "assigned": len(data)})
@@ -168,4 +186,6 @@ def estimate_values(boards: list[Board], comps: list[Archetype]) -> EffectValues
             cs, cn = _within_slope(crow)
             v.trait_by_comp.setdefault(cid, {})[t] = min(0.0, _shrink(cs, cn, v.trait_global[t]))
     v.samples["traits"] = len(traits)
+    if rules is not None:
+        v.gold_global, v.gold_by_comp, v.gold_detail = gold_values(boards, labels, comps, rules)
     return v

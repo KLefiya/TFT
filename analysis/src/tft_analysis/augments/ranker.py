@@ -45,22 +45,22 @@ def effect_value(e: Effect, comp_id: int | None, v: EffectValues) -> float:
         case "special_item":
             return v.item_value(comp_id) * e.amount * SPECIAL_ITEM_RATIO
         case "gold_now":
-            return v.per_gold * e.amount
+            return v.gold_value(comp_id) * e.amount
         case "gold_over_time":
             # 旧标签把「到 9 级给 27 金」这种一次性金币也标成了 gold_over_time，乘 10 回合会放大 10 倍。
             # TFT 里每回合给的金币从不超过几块，所以没写回合数且数额偏大时按一次性算
             if e.rounds is None and e.amount > MAX_GOLD_PER_ROUND:
-                return v.per_gold * e.amount
-            return v.per_gold * e.amount * (e.rounds or DEFAULT_REMAINING_ROUNDS)
+                return v.gold_value(comp_id) * e.amount
+            return v.gold_value(comp_id) * e.amount * (e.rounds or DEFAULT_REMAINING_ROUNDS)
         case "xp_now":
             return v.per_level * e.amount / XP_PER_LEVEL_MIDGAME
         case "xp_over_time":
             return v.per_level * e.amount / XP_PER_LEVEL_MIDGAME * (e.rounds or DEFAULT_REMAINING_ROUNDS)
         case "free_rerolls":
-            return v.per_gold * e.amount * REROLL_GOLD
+            return v.gold_value(comp_id) * e.amount * REROLL_GOLD
         case "unit_grant":
             cost = int(e.target) if e.target and e.target.isdigit() else 3
-            return v.per_gold * cost * e.amount
+            return v.gold_value(comp_id) * cost * e.amount
     return 0.0
 
 

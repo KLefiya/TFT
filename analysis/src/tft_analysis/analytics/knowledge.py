@@ -137,10 +137,11 @@ def build_knowledge(
         boards, mix = mix_patches(boards)
     labels = merge_similar_clusters(boards, cluster_boards(boards, **kw))
     comps = summarize(boards, labels)
+    rules = ShopRules(units_per_cost=units_per_cost(wh, set_number))
     return Knowledge(
         comps=comps,
-        rules=ShopRules(units_per_cost=units_per_cost(wh, set_number)),
-        effect_values=estimate_values(boards, comps),
+        rules=rules,
+        effect_values=estimate_values(boards, comps, rules),
         item_stats=compute_item_stats(boards, comps),
         learned=train_learned_ranker(boards, comps, lam=lam) if lam is not None else None,
         patch_mix=mix,
