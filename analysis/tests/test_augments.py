@@ -296,3 +296,16 @@ def test_fill_overrides_borrows_same_tier_median_and_keeps_manual_rows():
     table = {"a": consensus, "b": consensus}
     r = check_augments(tags, v, catalog, table, out)
     assert r["auto_filled"] == 1 and r["vs_source"]["consensus"]["n"] == 4
+
+
+def test_emblem_value_without_comp_is_share_weighted_and_random_emblem_is_averaged():
+    v = EffectValues(
+        trait_global={"Jazz": -1.4, "Tank": -0.4, "DA_Teemo19_UniqueTrait": -3.5},
+        trait_by_comp={0: {"Jazz": -1.0}, 1: {"Tank": -0.4}},
+        comp_share={0: 0.2, 1: 0.8},
+    )
+    assert abs(v.trait_value("Jazz", None) - (-0.2)) < 1e-12  # 只有 20% 的人走 Jazz
+    assert v.trait_value("Jazz", 1) == 0.0
+    # 随机纹章：在 Jazz / Tank 两个能出纹章的羁绊里平均，专属羁绊不算
+    assert abs(v.trait_value(None, 0) - (-0.5)) < 1e-12
+    assert abs(v.trait_value(None, None) - (0.2 * -0.5 + 0.8 * -0.2)) < 1e-12
