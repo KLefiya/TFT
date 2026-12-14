@@ -309,3 +309,25 @@ def test_emblem_value_without_comp_is_share_weighted_and_random_emblem_is_averag
     # 随机纹章：在 Jazz / Tank 两个能出纹章的羁绊里平均，专属羁绊不算
     assert abs(v.trait_value(None, 0) - (-0.5)) < 1e-12
     assert abs(v.trait_value(None, None) - (0.2 * -0.5 + 0.8 * -0.2)) < 1e-12
+
+
+def test_fill_overrides_uses_sign_of_unpriced_part():
+    from tft_analysis.augments.overrides import fill_overrides
+
+    v = EffectValues(per_level=-3.6)  # 1 金 = −0.1 名
+    tags = {
+        f"G{i}": AugmentTags(api_name=f"G{i}", effects=[Effect(kind="gold_now", amount=i)], confidence=1)
+        for i in (2, 4, 6)
+    }
+    up = [Effect(kind="gold_now", amount=1), Effect(kind="other", amount=1)]
+    down = [Effect(kind="gold_now", amount=20), Effect(kind="other", amount=-1)]
+    tags["Up"] = AugmentTags(api_name="Up", effects=up, confidence=1)
+    tags["Down"] = AugmentTags(api_name="Down", effects=down, confidence=1)
+    tags["UpStrong"] = AugmentTags(api_name="UpStrong", effects=[*down[:1], up[1]], confidence=1)
+    catalog = [{"api_name": k, "name": k, "tier": 2} for k in tags]
+    consensus = dict.fromkeys(tags, 2.0)
+    out = fill_overrides(tags, v, catalog, consensus)
+    # 好处没定价：−0.1 提到同档中位 −0.4；坏处没定价：−2.0 压到 −0.4；已经比同档好的好处型不动
+    assert abs(out["Up"]["delta"] - (-0.3)) < 1e-9
+    assert abs(out["Down"]["delta"] - 1.6) < 1e-9
+    assert "UpStrong" not in out
