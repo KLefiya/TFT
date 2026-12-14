@@ -18,7 +18,8 @@
 
 from __future__ import annotations
 
-from collections import defaultdict
+import re
+from collections import Counter, defaultdict
 from dataclasses import asdict, dataclass, field
 
 from ..analytics.comps import Archetype, Board
@@ -35,6 +36,7 @@ DEFAULT_REMAINING_ROUNDS = 10
 DELAY_HALF_LIFE = 6.0  # 延后奖励每等 6 回合价值减半（假设，check-augments --half-life 可以对照榜单试别的值）
 UNITS_PER_TRAIT_TIER = 2  # 多数羁绊每 2 个单位升一档，所以 +1 羁绊单位约等于半档  # 持续收益默认按 10 回合计
 SHRINK_K = 100
+UNIQUE_TRAIT = re.compile(r"Trait$")  # 弈子专属羁绊（DA_Teemo19_UniqueTrait），没有纹章
 # 基础散件的 API 名多个赛季都没变过，直接写死
 COMPONENTS = {
     f"TFT_Item_{n}"
@@ -68,6 +70,7 @@ class EffectValues:
     gold_by_comp: dict[int, float] = field(default_factory=dict)
     gold_detail: dict[int, dict] = field(default_factory=dict)
     delay_half_life: float = DELAY_HALF_LIFE
+    comp_share: dict[int, float] = field(default_factory=dict)  # 各阵容占比，用于「不知道阵容」时取期望
 
     @property
     def per_gold(self) -> float:
@@ -85,7 +88,17 @@ class EffectValues:
             return self.per_item_global
         return self.per_item_by_comp.get(comp_id, self.per_item_global)
 
-    def trait_value(self, trait: str, comp_id: int | None) -> float:
+    def trait_value(self, trait: str | None, comp_id: int | None) -> float:
+        """羁绊 +1 档的价值。trait 为空 = 随机纹章。"""
+        if comp_id is None and self.comp_share:
+            # 不知道玩家走什么阵容：按各阵容的出场率取期望。
+            # 不能直接用 trait_global：那是「玩这个羁绊的人里，多一档好多少」，
+            # 而纹章只对走这个羁绊的人有用（Jazz 纹章的全局值曾经高得离谱）。
+            return sum(s * self.trait_value(trait, cid) for cid, s in self.comp_share.items())
+        if not trait:
+            # 随机纹章：在所有能出纹章的羁绊里平均（大多数落在用不上的羁绊上，价值 0）
+            emblems = [t for t in self.trait_global if not UNIQUE_TRAIT.search(t)]
+            return sum(self.trait_value(t, comp_id) for t in emblems) / len(emblems) if emblems else 0.0
         # 已知阵容但这个阵容不怎么用该羁绊：价值记为 0，而不是退回全局值。
         # （否则「法师纹章」在坦克阵容里也会被算得很值钱——测试里抓到过这个错误。）
         if comp_id is not None and comp_id in self.trait_by_comp:
@@ -108,6 +121,7 @@ class EffectValues:
             gold_by_comp={int(k): v for k, v in d.get("gold_by_comp", {}).items()},
             gold_detail={int(k): v for k, v in d.get("gold_detail", {}).items()},
             delay_half_life=d.get("delay_half_life", DELAY_HALF_LIFE),
+            comp_share={int(k): v for k, v in d.get("comp_share", {}).items()},
         )
 
 
@@ -156,6 +170,7 @@ def estimate_values(
     v = EffectValues(samples={"boards": len(boards), "assigned": len(data)})
     if not data:
         return v
+    v.comp_share = {cid: n / len(data) for cid, n in Counter(lab for lab, _ in data).items()}
 
     level_rows = [(lab, float(b.level), float(b.placement)) for lab, b in data if b.level]
     v.per_level = min(0.0, _within_slope(level_rows)[0])

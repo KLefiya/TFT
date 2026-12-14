@@ -64,10 +64,15 @@ class Knowledge:
 
         pool = json.loads((directory / "pool.json").read_text(encoding="utf-8"))
         ev = opt_json("effect_values.json", None)
+        comps = load_library(directory / "comps.json")
+        values = EffectValues.from_dict(ev) if ev else None
+        if values and not values.comp_share and comps:  # 旧知识库没存占比：用阵容出场率
+            total = sum(c.play_rate for c in comps) or 1.0
+            values.comp_share = {c.comp_id: c.play_rate / total for c in comps}
         return cls(
-            comps=load_library(directory / "comps.json"),
+            comps=comps,
             rules=ShopRules(units_per_cost={int(k): v for k, v in pool["units_per_cost"].items()}),
-            effect_values=EffectValues.from_dict(ev) if ev else None,
+            effect_values=values,
             augment_catalog=opt_json("augment_catalog.json", []),
             augment_tags=load_tags(directory / "augment_tags.json"),
             augment_overrides=opt_json("augment_overrides.json", {}),
